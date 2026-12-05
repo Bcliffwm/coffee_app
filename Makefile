@@ -1,41 +1,46 @@
 -include .env
-export
 
 COMPOSE := docker compose
 COMPOSE_FILE := docker-compose.yaml
 DC := $(COMPOSE) -f $(COMPOSE_FILE)
+PYTHON ?= python
 
-.PHONY: help build up down down-all restart logs ps clean up-db db-shell
+.PHONY: help build up down restart up-db db-shell ingest ingest-local ps clean up-and-ingest
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-15s\033[0m %s\n", $$1, $$2}'
 
-
 build: ## Build or rebuild service images
 	$(DC) build
-	
-up: ## build and stand up all services and run in detached mode
+
+up: ## Start all Compose services in detached mode
 	$(DC) up -d
 
-down: ## stop all services
+down: ## Stop Compose services without deleting volumes
 	$(DC) down
 
-restart: ## restarts all services - does not delete volumes
-	down up
+restart: ## Recreate the running stack without deleting volumes
+	$(DC) down
+	$(DC) up -d
 
-down-all: ## stop all services and remove all volumes
-	$(DC) down --volumes
+up-db: ## Start only PostgreSQL
+	$(DC) up -d coffee_db
 
-up-db: ## Stand up only the database container and run ingestion process
-	$(COMPOSE) up --build -d coffee_db
+db-shell: ## Open a PostgreSQL shell inside the database container
+	$(DC) exec coffee_db psql -U "$(POSTGRES_USER)" -d "$(POSTGRES_DB)"
 
-db-shell: ## starts a postgresql shell and connects to the coffee_db
-	$(DC) exec coffee_db psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)
-ps: ## list running containers
-	$(DC) ps
+ingest: ## Run ingestion inside Docker
+	$(DC) run --rm ingest
 
-logs: ## follow logs for all services
-	$(DC) logs -f --tail=100 $(s)
+ingest-local: ## Run local Python against the Docker PostgreSQL database
+	DATABASE_URL="$(DEV_DATABASE_URL)" $(PYTHON) -m src.utils.data_ingest
 
-clean: ## Stop containers and delete named volumes (wipes DB)
+ps: ## Show all running containers
+	$(DC) ps -a
+
+clean: ## Stops all containers and deletes named volumes (wipes DB)
 	$(DC) down -v --remove-orphans
+
+up-and-ingest: ## Start the app and database, then run ingestion
+	$(DC) up -d app coffee_db
+	$(DC) run --rm ingest

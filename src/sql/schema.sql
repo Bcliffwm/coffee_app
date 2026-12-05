@@ -1,22 +1,16 @@
 -- 1. Staging / Raw Dump Table (matches merged_df)
-CREATE TABLE IF NOT EXISTS raw_data (
-    search_id VARCHAR(64),
-    status VARCHAR(32),
-    created_at TIMESTAMP,
-    processed_at TIMESTAMP,
-    total_time_taken NUMERIC(8, 3),
-    search_param_engine VARCHAR(32),
-    total_results INT,
-    query_displayed VARCHAR(255),
-    page INT,
-    asin VARCHAR(32),
-    position INT,
-    sponsored BOOLEAN,
-    title TEXT,
-    price VARCHAR(32),
-    rating NUMERIC(3, 2),
-    extracted_price NUMERIC(10, 2),
-    extracted_price_unit NUMERIC(10, 2)
+CREATE TABLE IF NOT EXISTS raw_search_pages (
+    raw_page_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    ingestion_id UUID NOT NULL,
+    page_index INTEGER NOT NULL,
+    ingested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    payload JSONB NOT NULL,
+    UNIQUE (ingestion_id, page_index)
+);
+
+CREATE TABLE IF NOT EXISTS processed_ingestions (
+    ingestion_id UUID PRIMARY KEY,
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 2. Parent Table: Search API Calls

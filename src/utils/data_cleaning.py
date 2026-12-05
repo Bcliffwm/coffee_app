@@ -1,4 +1,8 @@
 import json
+from sqlalchemy import text
+from uuid import uuid4
+
+from src.utils.comms import get_sqlalchemy_engine
 
 data_manifest = {
     "search_metadata": [
@@ -34,6 +38,58 @@ data_manifest = {
     "serpapi_pagination": ["current", "next"],
 }
 
+def land_raw_pages(filename: str):
+    """Load complete response pages into PostgreSQL."""
+    with open(filename, "r", encoding="utf-8") as file:
+        pages = json.load(file)
+
+    if not isinstance(pages, list):
+        raise ValueError("Expected the raw JSON file to contain a list of pages.")
+
+    if not all(isinstance(page, dict) for page in pages):
+        raise ValueError("Expected every page to be a JSON object.")
+
+    ingestion_id = uuid4()
+
+    rows = [
+        {
+            "ingestion_id": str(ingestion_id),
+            "page_index": index,
+            "payload": json.dumps(page),
+        }
+        for index, page in enumerate(pages, start=1)
+    ]
+
+    insert_statement = text("""
+        INSERT INTO raw_search_pages (ingestion_id, page_index, payload)
+        VALUES (:ingestion_id, :page_index, CAST(:payload AS jsonb))
+    """)
+
+    engine = get_sqlalchemy_engine()
+
+    # Commits all page inserts together; rolls them back if an insert fails.
+    with engine.begin() as connection:
+        if rows:
+            connection.execute(insert_statement, rows)
+
+    return ingestion_id
+
+def get_raw_pages(ingestion_id):
+    engine = get_sqlalchemy_engine()
+
+    query = text("""
+        SELECT payload
+        FROM raw_search_pages
+        WHERE ingestion_id = :ingestion_id
+        ORDER BY page_index
+    """)
+
+    with engine.connect() as connection:
+        return connection.execute(
+            query,
+            {"ingestion_id": str(ingestion_id)},
+        ).scalars().all()
+
 
 def clean_page(page: dict) -> dict:
     """Keep only the fields in data_manifest for one response page."""
@@ -64,10 +120,16 @@ def clean_page(page: dict) -> dict:
 
 
 def main():
-    with open("./data/streaming_coffee_data_raw.json", "r") as file:
-        pages = json.load(file)
+    # with open("./data/streaming_coffee_data_raw.json", "r") as file:
+    #     pages = json.load(file)
 
-    cleaned_pages = [clean_page(page) for page in pages]
+    # cleaned_pages = [clean_page(page) for page in pages]
+
+    ingestion_id = land_raw_pages(
+            "./data/streaming_coffee_data_raw.json"
+        )
+    raw_pages = get_raw_pages(ingestion_id)
+    cleaned_pages = [clean_page(page) for page in raw_pages]
 
     with open("./data/processed_coffee_data.json", "w") as file:
         json.dump(cleaned_pages, file, indent=2)
