@@ -2,5 +2,5 @@ archive
 .env
 .dockerignore
 *.pyc
-requirements.txt
 /data
+.DS_Store

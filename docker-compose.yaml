@@ -1,0 +1,47 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: src/web_app/Dockerfile
+    image: bentest121/coffee_app:latest
+    container_name: coffee_app
+    ports:
+      - "${APP_PORT:-8000}:${APP_PORT:-8000}"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: "${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}"
+    depends_on:
+      - coffee_db
+
+  coffee_db:
+    image: postgres:17.4
+    container_name: coffee_db
+    env_file:
+      - .env
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./src/sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+
+  ingest:
+    profiles:
+      - manual
+    build:
+      context: .
+      dockerfile: src/web_app/Dockerfile
+    image: bentest121/coffee_app:latest
+    container_name: coffee_app_ingest
+    command: python -m src.utils.data_ingest
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: "${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}"
+    volumes:
+      - ./data:/coffee_app/data:ro
+    depends_on:
+      - coffee_db
+
+volumes:
+  pgdata:

@@ -1,8 +1,10 @@
 import requests
 import json
+import logging
 
 # Default Global parameter for this script
 serpapi_json_url_base = "https://serpapi.com/search.json?engine="
+raw_data_file = "./data/streaming_coffee_data_raw.json"
 
 # I want a URL builder for generating the raw JSON for my project
 def build_serpapi_json_url(*params):
@@ -30,8 +32,24 @@ def build_serpapi_json_url(*params):
         return engine_decision_plan.get(params[0]).get('url')
 
 # Requesting data from serpapi
-def get_request(url: str):
-    return requests.get(url).json()
+def fetch_coffee_page(url, page_num=None):
+    if page_num is not None:
+        url = url + f"&page_num={page_num}"
+    try:
+        return requests.get(url).json()
+    except Exception as e:
+        print(f"Issue writing streaming data: {e}")
+
+def fetch_all_coffee_pages(url):
+    while url:
+        payload = fetch_coffee_page(url)
+        if payload is None:
+            return
+
+        yield payload
+
+        pagination = payload.get("serpapi_pagination") or {}
+        url = pagination.get("next")
 
 def write_raw_streaming_data(filename, my_data):
     with open(filename, mode="w") as file:
@@ -39,18 +57,17 @@ def write_raw_streaming_data(filename, my_data):
 
 # Writing the data locally first - TODO: get data ingested into the Postgres instance
 def main() -> None:
+    logging.info("START")
     url = build_serpapi_json_url("amazon", "k=Coffee", "amazon_domain=amazon.com")
-    if url == "Malformatted URL":
-        print("Invalid SerpApi parameters provided.")
-        return
 
-    try:
-        raw_streaming_data = get_request(url)
-        write_raw_streaming_data("../data/streaming_coffee_data_raw.json", raw_streaming_data)
-        print("Saved raw SerpApi data successfully.")
-    except Exception as e:
-        print(f"Issue writing streaming data: {e}")
-    
+    all_coffee_raw_data = []
+    for coffee_page in fetch_all_coffee_pages(url):
+        logging.info("Got %s", coffee_page)
+        all_coffee_raw_data.append(coffee_page)
+
+
+    write_raw_streaming_data(raw_data_file, all_coffee_raw_data)
+
 if __name__ == "__main__":
     main()
     
@@ -62,3 +79,15 @@ if __name__ == "__main__":
 
 # with open('data/raw_products.json', mode='w') as file:
 #     file.write(json.dumps(request))
+
+# url = build_serpapi_json_url("amazon", "k=Coffee", "amazon_domain=amazon.com")
+    # if url == "Malformatted URL":
+    #     print("Invalid SerpApi parameters provided.")
+    #     return
+
+    # try:
+    #     raw_streaming_data = requests.get(url)
+    #     write_raw_streaming_data("../data/streaming_coffee_data_raw.json", raw_streaming_data)
+    #     print("Saved raw SerpApi data successfully.")
+    # except Exception as e:
+    #     print(f"Issue writing streaming data: {e}")
