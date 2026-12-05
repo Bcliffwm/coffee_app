@@ -1,27 +1,37 @@
 services:
   app:
     build:
-      context: ./src/web_app
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: src/web_app/Dockerfile
     ports:
-      - "8000:8000"
+      - "${APP_PORT}:${APP_PORT}"
     volumes:
-      - .:/app
-    environment:
-      - DATABASE_URL=postgresql://user:pass@db:5432/app_db
+      - ./src/web_app:/app
+    env_file:
+      - .env
     depends_on:
       - coffee_db
 
   coffee_db:
-    image: postgres:latest
-    environment:
-      - POSTGRES_USER=user
-      - POSTGRES_PASSWORD=postgres
-      - POSTGRES_DB=coffee
+    image: postgres:17.4
+    env_file:
+      - .env
     ports:
-      - "5432:5432"
-    # volumes:
-    #   - pgdata:/var/lib/postgresql/data
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
 
-# volumes:
-#   pgdata:
+  ingest:
+    build:
+      context: .
+      dockerfile: src/web_app/Dockerfile
+    command: python -m src.utils.data_ingest
+    env_file:
+      - .env
+    environment:
+      PG_HOST: coffee_db
+    volumes:
+      - ./data:/coffee_app/data
+
+volumes:
+  pgdata:

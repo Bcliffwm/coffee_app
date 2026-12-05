@@ -3,3 +3,4 @@ archive
 .dockerignore
 *.pyc
 /data
+.DS_Store
