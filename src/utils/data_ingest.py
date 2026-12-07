@@ -13,7 +13,7 @@ from src.utils.data_cleaning import (
     get_raw_pages,
     land_raw_pages,
 )
-
+from src.utils.generate_users import generate_users
 
 RAW_JSON_PATH = "./data/streaming_coffee_data_raw.json"
 
@@ -69,9 +69,10 @@ def insert_data(
             method=method,
             dtype=dtype,
         )
-    except IntegrityError as exc:
+    except (IntegrityError, pd.errors.SQLAlchemyError, pd.errors.DataBaseError) as exc:
+        orig = getattr(exc, "orig", None) or getattr(exc.__cause__, "orig", exc)
         raise RuntimeError(
-            f"Database rejected insert into {table_name}: {exc.orig}"
+            f"Database rejected insert into {table_name}: {orig}"
         ) from exc
 
 
@@ -239,6 +240,12 @@ def build_dataframes(cleaned_pages: list[dict]):
 
     return search_metadata_df, products_df, search_results_df
 
+def build_user_dataframe():
+    schema_cols = ["user_id", "name", "username", "ssn", "job_title", "email", "street_address", "city", "state_abbr", "zip_code", "subscription_tier"]
+    all_users = generate_users()
+    users_df = pd.DataFrame.from_dict(all_users, orient="index").reset_index(names="user_id")
+    users_df = users_df.rename(columns={"job":"job_title", "mail": "email"})
+    return users_df[schema_cols]
 
 def process_ingestion(ingestion_id: UUID):
     """Clean and load one existing raw ingestion batch."""
@@ -257,6 +264,8 @@ def process_ingestion(ingestion_id: UUID):
         search_results_df,
     ) = build_dataframes(cleaned_pages)
 
+    users_df = build_user_dataframe()
+    
     engine = get_sqlalchemy_engine()
 
     # The batch marker and all supporting-table inserts are committed
@@ -295,6 +304,12 @@ def process_ingestion(ingestion_id: UUID):
             connection,
         )
 
+        insert_data(
+            "users",
+            users_df,
+            connection,
+        )
+
     print(f"Successfully processed batch: {ingestion_id}")
 
 
@@ -303,6 +318,8 @@ def main(ingestion_id: UUID | None = None):
         # Land a new batch before processing it.
         ingestion_id = land_raw_pages(RAW_JSON_PATH)
         print(f"Landed raw batch: {ingestion_id}")
+
+        
     else:
         print(f"Reading existing raw batch: {ingestion_id}")
 

@@ -23,7 +23,8 @@ services:
       - "${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./src/sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      - ./src/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./src/sql/backup.sql.gz:/docker-entrypoint-initdb.d/02-backup.zql.gz:ro
 
   ingest:
     profiles:
