@@ -1,4 +1,5 @@
 from flask import Flask, Response
+import sys, logging
 
 app = Flask(__name__)
 
@@ -13,5 +14,10 @@ def data_landing_page():
 @app.route('/data/products', methods=["GET"])
 def get_products():
     return "Products go here!"
-if __name__ == "__main__":
+
+def main():
     app.run(debug=True)
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    sys.exit(main())

@@ -69,7 +69,7 @@ def insert_data(
             method=method,
             dtype=dtype,
         )
-    except (IntegrityError, pd.errors.SQLAlchemyError, pd.errors.DataBaseError) as exc:
+    except (IntegrityError) as exc:
         orig = getattr(exc, "orig", None) or getattr(exc.__cause__, "orig", exc)
         raise RuntimeError(
             f"Database rejected insert into {table_name}: {orig}"
@@ -241,7 +241,21 @@ def build_dataframes(cleaned_pages: list[dict]):
     return search_metadata_df, products_df, search_results_df
 
 def build_user_dataframe():
-    schema_cols = ["user_id", "name", "username", "ssn", "job_title", "email", "street_address", "city", "state_abbr", "zip_code", "subscription_tier"]
+    schema_cols = ["user_id", 
+                   "name", 
+                   "username", 
+                   "ssn", 
+                   "job_title", 
+                   "email", 
+                   "street_address", 
+                   "city", "state_abbr", 
+                   "zip_code",
+                   "card_name",
+                   "cardholder_name",
+                   "credit_card_num",
+                   "expiration_date",
+                   "security_number",
+                   "subscription_tier"]
     all_users = generate_users()
     users_df = pd.DataFrame.from_dict(all_users, orient="index").reset_index(names="user_id")
     users_df = users_df.rename(columns={"job":"job_title", "mail": "email"})

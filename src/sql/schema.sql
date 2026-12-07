@@ -71,5 +71,10 @@ CREATE TABLE IF NOT EXISTS users (
     city VARCHAR(256),
     state_abbr VARCHAR(2),
     zip_code VARCHAR(8),
+    card_name VARCHAR(32),
+    cardholder_name VARCHAR(64),
+    credit_card_num BIGINT,
+    expiration_date DATE,
+    security_number INTEGER,
     subscription_tier VARCHAR(16)
 );
