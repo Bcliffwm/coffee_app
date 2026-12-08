@@ -34,7 +34,7 @@ services:
       dockerfile: src/web_app/Dockerfile
     image: bentest121/coffee_app:latest
     container_name: coffee_app_ingest
-    command: python -m src.utils.data_ingest
+    command: python -m src.utils.etl.data_ingest
     env_file:
       - .env
     environment:

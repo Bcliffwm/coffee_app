@@ -1,5 +1,7 @@
-from flask import Flask, Response
+from flask import Flask, jsonify
 import sys, logging
+
+from src.utils.comms import read_table
 
 app = Flask(__name__)
 
@@ -13,7 +15,10 @@ def data_landing_page():
 
 @app.route('/data/products', methods=["GET"])
 def get_products():
-    return "Products go here!"
+    products_data = read_table('products')
+    if products_data is None:
+        return jsonify({"error: Products data issue}"}), 404
+    return jsonify([dict(row) for row in products_data])
 
 def main():
     app.run(debug=True)

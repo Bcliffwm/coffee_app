@@ -8,12 +8,12 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
 from src.utils.comms import get_sqlalchemy_engine
-from src.utils.data_cleaning import (
+from src.utils.etl.data_cleaning import (
     clean_page,
     get_raw_pages,
     land_raw_pages,
 )
-from src.utils.generate_users import generate_users
+from src.utils.data_generator.generate_users import generate_users
 
 RAW_JSON_PATH = "./data/streaming_coffee_data_raw.json"
 
@@ -351,6 +351,13 @@ if __name__ == "__main__":
             "Process an existing raw batch instead of landing "
             "a new raw JSON file."
         ),
+    )
+    parser.add_argument(
+        "--db-connection",
+                type=str,
+                help=(
+                    "Either the Docker or Localhost database connection string"
+                )
     )
 
     args = parser.parse_args()

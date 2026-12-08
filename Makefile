@@ -57,4 +57,6 @@ up-and-restore: ## Wipe DB, start services, and restore from $(BACKUP_FILE)
 	$(DC) down -v --remove-orphans
 	$(DC) up -d app coffee_db
 	@until $(DC) exec -T coffee_db pg_isready -U "$(POSTGRES_USER)" -d "$(POSTGRES_DB)" > /dev/null 2>&1; do sleep 1; done
+	@sleep 2
+	$(DC) exec -T coffee_db psql -U "$(POSTGRES_USER)" -d "$(POSTGRES_DB)" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 	$(MAKE) restore-db
