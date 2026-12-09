@@ -1,16 +1,24 @@
-from dotenv import load_dotenv
 import os
-from sqlalchemy import create_engine, text
+from pathlib import Path
+from dotenv import load_dotenv
+from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
+
 load_dotenv()
 ENGINES = {}
 
+def is_running_in_docker() -> bool:
+    return Path("/.dockerenv").exists() or os.getenv("RUNNING_IN_DOCKER") == "true"
+
 def get_sqlalchemy_engine() -> Engine:
     if "local" not in ENGINES:
-        connection_string = os.getenv("DOCKER_DATABASE_URL") or os.getenv("DATABASE_URL")
+        if is_running_in_docker():
+            connection_string = os.getenv("DOCKER_DATABASE_URL")
+        else:
+            connection_string = os.getenv("DEV_DATABASE_URL")
 
         if not connection_string:
-            raise ValueError("DATABASE_URL in docker-compose.yaml is not set.")
+            raise ValueError("Database connection URL is not set for the current environment.")
 
         ENGINES["local"] = create_engine(
             connection_string,

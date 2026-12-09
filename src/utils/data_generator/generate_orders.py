@@ -1,9 +1,10 @@
-import requests
-import json
+# import requests
+# import json
 import sqlalchemy
 from sqlalchemy import text
 from src.utils.comms import get_sqlalchemy_engine
 import random
+import secrets
 
 engine = get_sqlalchemy_engine()
 
@@ -49,7 +50,8 @@ def process_products_data() -> list:
     return coffee_rows
 
 def produce_order(users_data: list, products_data: list):
-    
+    statuses = ["ORDER PENDING", "ORDERED", "SHIPPED", "DELIVERED", "CANCELLED", "DELAYED"]
+
     user = random.choice(users_data)
     coffee = random.choice(products_data)
 
@@ -59,9 +61,11 @@ def produce_order(users_data: list, products_data: list):
     total_price = round(float_price * quantity, 2)
 
     order = {**user, **coffee}
+    order['order_id'] = secrets.token_urlsafe(4)
     order['current_price'] = float_price
     order['quantity'] = quantity
     order['total_price'] = total_price
+    order['status'] = random.choice(statuses)
 
     return order
 
