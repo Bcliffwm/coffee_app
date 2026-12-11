@@ -59,6 +59,7 @@ def generate_users(num_users: int = 100) -> dict:
         card_name, cardholder_name, credit_card_num, card_date, security_num = unpack_credit_card_info(credit_info)
         
         profile['subscription_tier'] = fake.subscription_tier()
+        profile["membership_discount_rate"] = 0.0 if profile['subscription_tier'] == "bronze" else 0.15
         profile["street_address"] = street_addr
         profile["city"] = city
         profile["state_abbr"] = state

@@ -77,5 +77,6 @@ CREATE TABLE IF NOT EXISTS users (
     credit_card_num BIGINT,
     expiration_date DATE,
     security_number INTEGER,
-    subscription_tier VARCHAR(16)
+    subscription_tier VARCHAR(16),
+    membership_discount_rate FLOAT
 );

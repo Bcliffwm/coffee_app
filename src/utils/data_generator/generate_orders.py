@@ -35,7 +35,7 @@ def process_user_data() -> list:
         )
         user_rows = user_result.mappings().fetchall()
 
-    desired_keys = ['user_id', 'credit_card_num', 'subscription_tier']
+    desired_keys = ['user_id', 'credit_card_num', 'subscription_tier', 'membership_discount_rate']
     user_order_info = [{k: d[k] for k in desired_keys} for d in user_rows]
 
     return user_order_info
@@ -66,6 +66,7 @@ def create_order(users_data: list, products_data: list) -> dict:
     order['current_price'] = float_price
     order['quantity'] = quantity
     order['total_price'] = total_price
+    order['discounted_price'] = round(total_price - (total_price * user['membership_discount_rate']), 2)
     order['status'] = "ORDER PENDING"
     order['order_time_created'] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     return order

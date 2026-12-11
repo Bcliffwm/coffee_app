@@ -256,7 +256,8 @@ def build_user_dataframe():
                    "credit_card_num",
                    "expiration_date",
                    "security_number",
-                   "subscription_tier"]
+                   "subscription_tier",
+                   "membership_discount_rate"]
     all_users = generate_users()
     users_df = pd.DataFrame.from_dict(all_users, orient="index").reset_index(names="user_id")
     users_df = users_df.rename(columns={"job":"job_title", "mail": "email"})

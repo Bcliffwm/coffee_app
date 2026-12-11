@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 load_dotenv()
@@ -79,6 +79,10 @@ def read_table(table_name: str, desired_keys: list = [], condition: str = "", li
                     print(f"Failed to process read: {exec}")
     else:
         raise ValueError("Cannot process this read to database")
-if __name__ == "__main__":
+
+
+def main():
     test_connection()
-    print(read_table('products'))
+
+if __name__ == "__main__":
+    main()
