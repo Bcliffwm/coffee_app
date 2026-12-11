@@ -4,3 +4,7 @@ archive
 *.pyc
 /data
 .DS_Store
+
+*.ipynb
+
+__pycache__

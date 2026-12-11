@@ -120,10 +120,6 @@ def clean_page(page: dict) -> dict:
 
 
 def main():
-    # with open("./data/streaming_coffee_data_raw.json", "r") as file:
-    #     pages = json.load(file)
-
-    # cleaned_pages = [clean_page(page) for page in pages]
 
     ingestion_id = land_raw_pages(
             "./data/streaming_coffee_data_raw.json"

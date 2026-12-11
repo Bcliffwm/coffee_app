@@ -73,21 +73,3 @@ if __name__ == "__main__":
     
 
 #########################OLD CODE###############################
-# request = requests.get('https://serpapi.com/search.json?engine=google_product&product_id=4172129135583325756&offer_view=true').json()
-
-# request = requests.get(build_serpapi_json_url("amazon", "k=Coffee", "amazon_domain=amazon.com")).json()
-
-# with open('data/raw_products.json', mode='w') as file:
-#     file.write(json.dumps(request))
-
-# url = build_serpapi_json_url("amazon", "k=Coffee", "amazon_domain=amazon.com")
-    # if url == "Malformatted URL":
-    #     print("Invalid SerpApi parameters provided.")
-    #     return
-
-    # try:
-    #     raw_streaming_data = requests.get(url)
-    #     write_raw_streaming_data("../data/streaming_coffee_data_raw.json", raw_streaming_data)
-    #     print("Saved raw SerpApi data successfully.")
-    # except Exception as e:
-    #     print(f"Issue writing streaming data: {e}")

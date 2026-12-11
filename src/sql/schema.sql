@@ -1,3 +1,11 @@
+DROP TABLE IF EXISTS search_results;
+DROP TABLE IF EXISTS processed_ingestions;
+DROP TABLE IF EXISTS products;
+DROP TABLE IF EXISTS raw_search_pages;
+DROP TABLE IF EXISTS search_metadata;
+
+DROP TABLE IF EXISTS users;
+
 -- 1. Staging / Raw Dump Table (matches merged_df)
 CREATE TABLE IF NOT EXISTS raw_search_pages (
     raw_page_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -53,3 +61,22 @@ CREATE TABLE IF NOT EXISTS search_results (
         ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    user_id INTEGER PRIMARY KEY,
+    name VARCHAR(128),
+    username VARCHAR(128),
+    ssn VARCHAR(16),
+    job_title VARCHAR(64),
+    email VARCHAR(128),
+    street_address VARCHAR(256),
+    city VARCHAR(256),
+    state_abbr VARCHAR(2),
+    zip_code VARCHAR(8),
+    card_name VARCHAR(32),
+    cardholder_name VARCHAR(64),
+    credit_card_num BIGINT,
+    expiration_date DATE,
+    security_number INTEGER,
+    subscription_tier VARCHAR(16),
+    membership_discount_rate FLOAT
+);
