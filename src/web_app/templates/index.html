@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Kafka + Flask Live Stream</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 600px; margin: 2rem auto; }
+        .event-box { padding: 10px; border-bottom: 1px solid #ddd; }
+        .time { color: #666; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <h2>Live Kafka Data Stream</h2>
+    <div id="feed"></div>
+
+    <script>
+        const feed = document.getElementById('feed');
+        const eventSource = new EventSource('/stream');
+
+        eventSource.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            
+            const item = document.createElement('div');
+            item.className = 'event-box';
+            item.innerHTML = `<span class="time">[${data.timestamp}]</span> 
+                              <strong>${data.sensor_id}</strong>: ${data.value}`;
+            
+            // Prepend newest event to the top
+            feed.prepend(item);
+        };
+
+        eventSource.onerror = function() {
+            console.error("Connection to stream lost. Reconnecting...");
+        };
+    </script>
+</body>
+</html>

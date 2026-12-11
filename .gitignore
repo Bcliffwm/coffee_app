@@ -6,3 +6,5 @@ archive
 .DS_Store
 
 *.ipynb
+
+__pycache__
