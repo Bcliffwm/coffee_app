@@ -218,6 +218,7 @@ def build_dataframes(cleaned_pages: list[dict]):
             ]
         ]
         .drop_duplicates(subset=["asin"], keep="first")
+        .fillna({"extracted_price": 0, "extracted_price_unit": 0})
         .rename(columns={
             "extracted_price": "current_price",
             "extracted_price_unit": "price_per_unit",

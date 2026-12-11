@@ -1,8 +1,9 @@
+DROP TABLE IF EXISTS search_results;
 DROP TABLE IF EXISTS processed_ingestions;
 DROP TABLE IF EXISTS products;
 DROP TABLE IF EXISTS raw_search_pages;
 DROP TABLE IF EXISTS search_metadata;
-DROP TABLE IF EXISTS search_results;
+
 DROP TABLE IF EXISTS users;
 
 -- 1. Staging / Raw Dump Table (matches merged_df)
