@@ -1,37 +1,12 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Kafka + Flask Live Stream</title>
-    <style>
-        body { font-family: system-ui, sans-serif; max-width: 600px; margin: 2rem auto; }
-        .event-box { padding: 10px; border-bottom: 1px solid #ddd; }
-        .time { color: #666; font-size: 0.9em; }
-    </style>
-</head>
-<body>
-    <h2>Live Kafka Data Stream</h2>
-    <div id="feed"></div>
+{% extends "base.html" %}
 
-    <script>
-        const feed = document.getElementById('feed');
-        const eventSource = new EventSource('/stream');
+{% block title %}Home | Coffee Ordering Application{% endblock %}
 
-        eventSource.onmessage = function(event) {
-            const data = JSON.parse(event.data);
-            
-            const item = document.createElement('div');
-            item.className = 'event-box';
-            item.innerHTML = `<span class="time">[${data.timestamp}]</span> 
-                              <strong>${data.sensor_id}</strong>: ${data.value}`;
-            
-            // Prepend newest event to the top
-            feed.prepend(item);
-        };
+{% block content %}
+    <h2>Welcome!</h2>
+    <p>Explore coffee data and view live order events.</p>
 
-        eventSource.onerror = function() {
-            console.error("Connection to stream lost. Reconnecting...");
-        };
-    </script>
-</body>
-</html>
+    <p>
+        <a href="{{ url_for('stream_page') }}">View the live stream</a>
+    </p>
+{% endblock %}

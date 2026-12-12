@@ -114,7 +114,7 @@ services:
       - .env
     environment:
       DATABASE_URL: "${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}"
-      BOOTSTRAP_SERVERS: kafka:9092
+
     depends_on:
       kafka:
         condition: service_healthy

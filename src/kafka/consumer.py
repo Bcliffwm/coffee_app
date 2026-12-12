@@ -45,3 +45,69 @@ def stream_kafka_messages():
             }
             # SSE strictly requires the "data: <json>\n\n" format
             yield f"data: {json.dumps(event_data)}\n\n"
+
+def consume_kafka_messages():
+    """Run a standalone consumer that handles messages from Kafka."""
+    broker_address = os.getenv("KAFKA_BOOTSTRAP_SERVERS")
+    topic = os.getenv("KAFKA_TOPIC")
+
+    if not broker_address:
+        raise ValueError("KAFKA_BOOTSTRAP_SERVERS is not set")
+
+    if not topic:
+        raise ValueError("KAFKA_TOPIC is not set")
+
+    # Use a stable group ID so this service can resume from its group's offsets.
+    group_id = os.getenv("KAFKA_CONSUMER_GROUP", "coffee-processing-group")
+
+    quix_app = Application(
+        broker_address=broker_address,
+        consumer_group=group_id,
+        auto_offset_reset="earliest",
+        loglevel="INFO",
+    )
+
+    print(
+        f"Starting consumer: broker={broker_address}, "
+        f"topic={topic}, group={group_id}",
+        flush=True,
+    )
+
+    with quix_app.get_consumer() as consumer:
+        consumer.subscribe([topic])
+
+        while True:
+            msg = consumer.poll(1.0)
+
+            if msg is None:
+                continue
+
+            if msg.error() is not None:
+                print(f"Kafka consumer error: {msg.error()}", flush=True)
+                continue
+
+            try:
+                payload = json.loads(msg.value().decode("utf-8"))
+
+                # Replace this with your processing function later.
+                handle_order_event(payload)
+
+                print(
+                    f"Handled event: topic={msg.topic()}, "
+                    f"partition={msg.partition()}, offset={msg.offset()}",
+                    flush=True,
+                )
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                print(
+                    f"Could not decode message at offset {msg.offset()}: {exc}",
+                    flush=True,
+                )
+
+
+def handle_order_event(event: dict):
+    """Handle one order event."""
+    print(f"Received order event: {event}", flush=True)
+
+
+if __name__ == "__main__":
+    consume_kafka_messages()

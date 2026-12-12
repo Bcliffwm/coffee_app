@@ -12,7 +12,7 @@ def landing_page():
 
 @app.route('/data', methods=["GET"])
 def data_landing_page():
-    return "Welcome to the data landing page!"
+    return render_template('data.html')
 
 @app.route('/data/products', methods=["GET"])
 def get_products():
@@ -42,7 +42,11 @@ def get_search_metadata():
 
 @app.route('/stream', methods=["GET"])
 def get_streaming_data():
-    return Response(stream_kafka_messages(), mimetype='text/event-streamd')
+    return Response(stream_kafka_messages(), mimetype='text/event-stream')
+
+@app.route('/live', methods=['GET'])
+def stream_page():
+    return render_template('stream.html')
 
 def main():
     app.run(debug=True)
