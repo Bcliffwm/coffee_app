@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Data | Coffee Ordering Application{% endblock %}
+
+{% block content %}
+    <h2>Data</h2>
+    <p>Select a dataset:</p>
+
+    <ul>
+        <li><a href="{{ url_for('get_products') }}">Products</a></li>
+        <li><a href="{{ url_for('get_users') }}">Users</a></li>
+        <li><a href="{{ url_for('get_search_metadata') }}">Search Metadata</a></li>
+    </ul>
+{% endblock %}

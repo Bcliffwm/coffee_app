@@ -6,6 +6,7 @@ from src.utils.comms import get_sqlalchemy_engine
 import random
 import secrets
 from datetime import datetime
+from pprint import pprint
 
 engine = get_sqlalchemy_engine()
 
@@ -71,27 +72,59 @@ def create_order(users_data: list, products_data: list) -> dict:
     order['order_time_created'] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     return order
 
-def create_event(order: dict, event_type: str = "ORDER PENDING"):
-    statuses = ["ORDER PENDING","ORDER PENDING", "ORDERED", "SHIPPED", "DELIVERED", "CANCELLED", "DELAYED"]
+# def create_event(order: dict, event_type: str = "ORDER PENDING"):
+#     statuses = ["ORDER PENDING","ORDER PENDING", "ORDERED", "SHIPPED", "DELIVERED", "CANCELLED", "DELAYED"]
     
+#     event_type = random.choice(event_types)
+
+#     if event_type == "STATUS CHANGE":
+#         event = {
+#                 "event_id": secrets.token_urlsafe(8),
+#                 "event_type": event_type,
+#                 'event_time_change': datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+#                 "status": random.choice(statuses),
+#                 "order_details": order
+#             }
+#     else:
+#         event = {
+#                 "event_id": secrets.token_urlsafe(8),
+#                 "event_type": event_type,
+#                 'event_time_change': "0.0.0.0.0.0",
+#                 "status": "ORDER PENDING",
+#                 "order_details": order
+#             }
+
+#     return event
+
+def create_event(order: dict, event_type: str = "ORDER PENDING") -> dict:
+    statuses = [
+        "ORDER PENDING",
+        "ORDER PENDING",
+        "ORDERED",
+        "SHIPPED",
+        "DELIVERED",
+        "CANCELLED",
+        "DELAYED",
+    ]
+
     event_type = random.choice(event_types)
 
     if event_type == "STATUS CHANGE":
         event = {
-                "event_id": secrets.token_urlsafe(8),
-                "event_type": event_type,
-                'event_time_change': datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                "status": random.choice(statuses),
-                "order_details": order
-            }
+            **order,
+            "event_id": secrets.token_urlsafe(8),
+            "event_type": event_type,
+            "event_time_change": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "status": random.choice(statuses),
+        }
     else:
         event = {
-                "event_id": secrets.token_urlsafe(8),
-                "event_type": event_type,
-                'event_time_change': "0.0.0.0.0.0",
-                "status": "ORDER PENDING",
-                "order_details": order
-            }
+            **order,
+            "event_id": secrets.token_urlsafe(8),
+            "event_type": event_type,
+            "event_time_change": "0.0.0.0.0.0",
+            "status": "ORDER PENDING",
+        }
 
     return event
 
@@ -100,7 +133,7 @@ def main():
     coffee_data = process_products_data()
 
     for i in range(5):
-        print(create_event(create_order(user_data, coffee_data)))
+        pprint(create_event(create_order(user_data, coffee_data)))
 
 if __name__ == "__main__":
     main()

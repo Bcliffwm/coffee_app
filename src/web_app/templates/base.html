@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{% block title %}Coffee Ordering Application{% endblock %}</title>
+
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            max-width: 800px;
+            margin: 2rem auto;
+            padding: 0 1rem;
+        }
+
+        nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid #ddd;
+        }
+
+        nav a {
+            color: #365c38;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        nav a:hover {
+            text-decoration: underline;
+        }
+
+        .event-box {
+            padding: 10px;
+            border-bottom: 1px solid #ddd;
+            overflow-wrap: anywhere;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <h1>Coffee Ordering Application</h1>
+
+        <nav aria-label="Main navigation">
+            <a href="{{ url_for('landing_page') }}">Home</a>
+            <a href="{{ url_for('stream_page') }}">Live Stream</a>
+            <a href="{{ url_for('data_landing_page') }}">Data</a>
+        </nav>
+    </header>
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

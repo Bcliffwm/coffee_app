@@ -4,7 +4,8 @@ archive
 *.pyc
 /data
 .DS_Store
-
+.vscode
 *.ipynb
 
 __pycache__
+.pytest_cache

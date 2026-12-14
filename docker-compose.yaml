@@ -35,6 +35,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./src/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./src/sql/backup.sql.gz:/backups/backup.sql.gz:ro
+      - ./src/sql/04_orders_projection.sql:/docker-entrypoint-initdb.d/04-orders-projection.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
@@ -114,7 +115,9 @@ services:
       - .env
     environment:
       DATABASE_URL: "${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}"
-      BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC: "${KAFKA_TOPIC:?Set KAFKA_TOPIC in .env}"
+      KAFKA_CONSUMER_GROUP: coffee-postgres-v1
     depends_on:
       kafka:
         condition: service_healthy

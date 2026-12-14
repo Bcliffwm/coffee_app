@@ -1,11 +1,15 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, MetaData, Table
+from sqlalchemy.sql import text, select
 from sqlalchemy.engine import Engine
+
+import pandas as pd
 
 load_dotenv()
 ENGINES = {}
+SCHEMA_PATH = "src/sql/schema.sql"
 
 def is_running_in_docker() -> bool:
     return Path("/.dockerenv").exists() or os.getenv("RUNNING_IN_DOCKER") == "true"
@@ -80,9 +84,29 @@ def read_table(table_name: str, desired_keys: list = [], condition: str = "", li
     else:
         raise ValueError("Cannot process this read to database")
 
+def get_table(table, con, schema=None) -> Table:
+   """Returns a sqlalchemy Table object via reflection
+   :param table: string name of table
+   :param con: connection object (sqlalchemy / psycopg2 etc)
+   :schema: if the table is not in the default schema, put the string name here
+   :returns: sqlalchemy Table object"""
+   meta = MetaData(schema=schema)
+   return Table(table, meta, autoload_with=con)
 
+def check_schema():
+   """Returns a DataFrame object of the table names and types in the database using information schema"""
+   eng = get_sqlalchemy_engine()
+   with open(SCHEMA_PATH, "r") as fh:
+      sql = text(fh.read())
+   with eng.connect() as con:
+      info = get_table("tables", con, schema="information_schema")
+      table_q = select(info.c.table_name, info.c.table_type).where(info.c.table_schema=="public")
+      df = pd.read_sql(table_q, con)
+   return df
+      
 def main():
     test_connection()
+    check_schema()
 
 if __name__ == "__main__":
     main()

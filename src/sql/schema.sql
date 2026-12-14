@@ -1,9 +1,10 @@
+DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS order_events;
 DROP TABLE IF EXISTS search_results;
 DROP TABLE IF EXISTS processed_ingestions;
 DROP TABLE IF EXISTS products;
 DROP TABLE IF EXISTS raw_search_pages;
 DROP TABLE IF EXISTS search_metadata;
-
 DROP TABLE IF EXISTS users;
 
 -- 1. Staging / Raw Dump Table (matches merged_df)
@@ -80,3 +81,40 @@ CREATE TABLE IF NOT EXISTS users (
     subscription_tier VARCHAR(16),
     membership_discount_rate FLOAT
 );
+
+CREATE TABLE IF NOT EXISTS order_events (
+    event_id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    status TEXT,
+    -- Producer currently emits local timestamps without a timezone.
+    event_time TIMESTAMP,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    topic TEXT NOT NULL,
+    kafka_partition INTEGER NOT NULL,
+    kafka_offset BIGINT NOT NULL,
+    payload JSONB NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_events_order_time
+    ON order_events (order_id, event_time);
+
+CREATE TABLE IF NOT EXISTS orders AS
+SELECT
+    (payload->>'event_id') AS event_id,
+    (payload->>'order_id') AS order_id,
+    (payload->>'user_id')::INT AS user_id,
+    (payload->>'asin') AS asin,
+    (payload->>'status') AS status,
+    (payload->>'event_type') AS event_type,
+    (payload->>'quantity')::INT AS quantity,
+    (payload->>'current_price')::NUMERIC(10, 2) AS current_price,
+    (payload->>'total_price')::NUMERIC(10, 2) AS total_price,
+    (payload->>'discounted_price')::NUMERIC(10, 2) AS discounted_price,
+    (payload->>'membership_discount_rate')::NUMERIC(5, 4) AS membership_discount_rate,
+    (payload->>'subscription_tier') AS subscription_tier,
+    (payload->>'credit_card_num')::BIGINT AS credit_card_num,
+    (payload->>'order_time_created')::TIMESTAMP AS order_time_created,
+    (payload->>'event_time_change') AS event_time_change
+FROM order_events
+WHERE payload IS NOT NULL;
