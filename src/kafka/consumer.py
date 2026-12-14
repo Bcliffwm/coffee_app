@@ -179,8 +179,7 @@ def stream_kafka_messages():
         broker_address=os.getenv("KAFKA_BOOTSTRAP_SERVERS"),
         loglevel="INFO",
         consumer_group=unique_group,
-        auto_offset_reset="latest",
-        auto_commit_enable=False
+        auto_offset_reset="latest"
     )
 
     topic = os.getenv("KAFKA_TOPIC")
