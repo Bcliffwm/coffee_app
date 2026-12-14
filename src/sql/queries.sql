@@ -19,4 +19,22 @@ FROM order_events
 WHERE payload IS NOT NULL; 
 
 SELECT o.user_id, o.asin, o.quantity, o.total_price, u.user_id, u.name, u.email, u.credit_card_num FROM orders AS o
-coffee-# INNER JOIN users AS u ON o.user_id = u.user_id;
+INNER JOIN users AS u ON o.user_id = u.user_id;
+
+SELECT o.order_id, 
+o.asin, 
+o.user_id, 
+o.status, 
+o.event_type, 
+o.quantity, 
+o.current_price, 
+o.total_price, 
+o.discounted_price, 
+u.name, 
+u.email, 
+u.subscription_tier, 
+p.title, 
+p.rating 
+FROM orders as o 
+INNER JOIN users AS u ON o.user_id = u.user_id 
+INNER JOIN products AS p ON o.asin = p.asin WHERE o.event_type = 'STATUS CHANGE' LIMIT 100

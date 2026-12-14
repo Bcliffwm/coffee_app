@@ -4,7 +4,7 @@ import uuid
 from quixstreams import Application
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
-import signal, threading, logging
+import threading, logging
 from datetime import datetime
 
 load_dotenv()
