@@ -5,6 +5,8 @@ import logging
 # Default Global parameter for this script
 serpapi_json_url_base = "https://serpapi.com/search.json?engine="
 raw_data_file = "./data/streaming_coffee_data_raw.json"
+amazon_data_file = "./data/amazon_streaming_data_raw.json"
+google_data_file = './data/google_streaming_data_raw.json'
 
 # I want a URL builder for generating the raw JSON for my project
 def build_serpapi_json_url(*params):
@@ -19,8 +21,8 @@ def build_serpapi_json_url(*params):
     engine_decision_plan = {
         'amazon': {'url': f"{serpapi_json_url_base}{params[0]}&{params[1]}&{params[2]}",
                    'params': ['k', 'amazon_domain']},
-        'google_product': {'url': f"{serpapi_json_url_base}{[params[0]]}&{params[1]}&{params[2]}",
-                           'params': ['product_id', 'offer_view']},
+        'google_shopping': {'url': f"{serpapi_json_url_base}{params[0]}&{params[1]}&{params[2]}",
+                           'params': ['location', 'q']},
     }
 
     # prevent any malformatted URLs from hitting requests
@@ -52,22 +54,28 @@ def fetch_all_coffee_pages(url):
         url = pagination.get("next")
 
 def write_raw_streaming_data(filename, my_data):
-    with open(filename, mode="w") as file:
+    with open(filename, mode="w+") as file:
         file.write(json.dumps(my_data))
 
 # Writing the data locally first - TODO: get data ingested into the Postgres instance
 def main() -> None:
     logging.info("START")
-    url = build_serpapi_json_url("amazon", "k=Coffee", "amazon_domain=amazon.com")
+    # Building urls and fetching the data
+    amazon_url = build_serpapi_json_url("amazon", "k=Coffee", "amazon_domain=amazon.com")
+    # all_coffee_raw_data = []
+    google_raw_data = []
+    # for coffee_page in fetch_all_coffee_pages(amazon_url):
+    #     logging.info("Got %s", coffee_page)
+    #     all_coffee_raw_data.append(coffee_page)
 
-    all_coffee_raw_data = []
-    for coffee_page in fetch_all_coffee_pages(url):
-        logging.info("Got %s", coffee_page)
-        all_coffee_raw_data.append(coffee_page)
+    google_url = build_serpapi_json_url("google_shopping", "location=None", "q=Coffee")
+    # for coffee_page in fetch_all_coffee_pages(google_url):
+    #     logging.info("Got %s", coffee_page)
+    #     google_raw_data.append(coffee_page)    
 
-
-    write_raw_streaming_data(raw_data_file, all_coffee_raw_data)
-
+    # write_raw_streaming_data(google_data_file, google_raw_data)
+    print(amazon_url)
+    print(google_url)
 if __name__ == "__main__":
     main()
     

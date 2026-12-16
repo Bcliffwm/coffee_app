@@ -4,7 +4,7 @@ import uuid
 from quixstreams import Application
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
-import threading, logging
+import threading, logging, signal
 from datetime import datetime
 
 load_dotenv()
@@ -179,10 +179,12 @@ def stream_kafka_messages():
         broker_address=os.getenv("KAFKA_BOOTSTRAP_SERVERS"),
         loglevel="INFO",
         consumer_group=unique_group,
-        auto_offset_reset="latest"
+        auto_offset_reset="latest",
+        auto_create_topics=True
     )
 
     topic = os.getenv("KAFKA_TOPIC")
+    quix_app.topic(topic)
 
     with quix_app.get_consumer() as consumer:
         consumer.subscribe([topic])
@@ -238,6 +240,7 @@ def consume_kafka_messages():
         broker_address=broker,
         consumer_group=group_id,
         auto_offset_reset="earliest",
+        auto_create_topics=True,
         loglevel="INFO",
         consumer_extra_config={
             "enable.auto.offset.store": False,
@@ -322,6 +325,42 @@ def handle_order_event(event: dict):
     """Handle one order event."""
     print(f"Received order event: {event}", flush=True)
 
+def main():
+    signal.signal(signal.SIGINT, request_stop)
+    signal.signal(signal.SIGTERM, request_stop)
 
+    engine = create_engine(os.getenv("DOCKER_DATABASE_URL"))
+    topic_name = os.getenv("KAFKA_TOPIC")
+    consumer_group = os.getenv("KAFKA_CONSUMER_GROUP")
+
+    quix_app = Application(
+        broker_address=os.getenv("KAFKA_BOOTSTRAP_SERVERS"),
+        loglevel="INFO",
+        consumer_group=consumer_group,
+        auto_offset_reset="earliest",
+        auto_create_topics=True
+    )
+
+    topic = quix_app.topic(topic_name)
+
+    with quix_app.get_consumer() as consumer:
+        consumer.subscribe([topic_name])
+        log.info("Subscribed to topic=%s group=%s", topic.name, consumer_group)
+
+        while not stop_requested.is_set():
+            msg = consumer.poll(1.0)
+            if msg is None:
+                continue
+            if msg.error() is not None:
+                log.error("Kafka consumer error: %s", msg.error())
+            
+            inserted = insert_order_event(engine, msg)
+            consumer.commit(message=msg, asynchronous=False)
+            log.info(
+                "%s event_id offset=%s",
+                "Inserted" if inserted else "Duplicate skipped",
+                msg.offset()
+            )
 if __name__ == "__main__":
-    consume_kafka_messages()
+    logging.basicConfig(level=logging.INFO)
+    main()

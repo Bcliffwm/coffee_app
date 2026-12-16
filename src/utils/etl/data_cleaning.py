@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from src.utils.comms import get_sqlalchemy_engine
 
-data_manifest = {
+amazon_data_manifest = {
     "search_metadata": [
         "id", "status", "created_at", "processed_at", "total_time_taken"
     ],
@@ -36,6 +36,13 @@ data_manifest = {
         ]
     },
     "serpapi_pagination": ["current", "next"],
+}
+google_data_manifest = {
+    'search_metadata': ['id', 'status', 'created_at', 'processed_at', 'total_time_taken'],
+    'search_parameters': ['engine', 'q', 'location_used'],
+    'search_information': ['query_displayed', 'total_results', 'time_taken_displayed'],
+    'shopping_results': ['position', 'title', 'product_id', 'source', 'price', 'extracted_price', 'rating', 'reviews'],
+    
 }
 
 def land_raw_pages(filename: str):
@@ -90,8 +97,7 @@ def get_raw_pages(ingestion_id):
             {"ingestion_id": str(ingestion_id)},
         ).scalars().all()
 
-
-def clean_page(page: dict) -> dict:
+def clean_page(page: dict, data_manifest: dict) -> dict:
     """Keep only the fields in data_manifest for one response page."""
     cleaned_page = {}
 

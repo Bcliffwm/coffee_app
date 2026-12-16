@@ -32,6 +32,8 @@ def run_producer():
     user_data = process_user_data()
     coffee_data = process_products_data()
     topic = os.getenv("KAFKA_TOPIC")
+    app.topic(topic)
+
     try:
         with app.get_producer() as producer:
             while True:
