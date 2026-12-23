@@ -10,9 +10,8 @@ services:
       - -c
       - >-
         exec gunicorn
-        --worker-class gthread
+        -k uvicorn.workers.UvicornWorker
         --workers 2
-        --threads 4
         --bind 0.0.0.0:$${APP_PORT:-8000}
         app.app:app
     ports:
@@ -21,8 +20,12 @@ services:
       - .env
     environment:
       DATABASE_URL: "${DOCKER_DATABASE_URL:?Set DOCKER_DATABASE_URL in .env}"
+      KAFKA_BOOTSTRAP_SERVERS: "${KAFKA_BOOTSTRAP_SERVERS:?Set KAFKA_BOOTSTRAP_SERVERS in .env}"
     depends_on:
-      - coffee_db
+      coffee_db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
 
   coffee_db:
     image: postgres:17.4
@@ -58,6 +61,7 @@ services:
     depends_on:
       coffee_db:
         condition: service_healthy
+    
 
   kafka:
     image: apache/kafka:latest
@@ -76,6 +80,7 @@ services:
       KAFKA_MIN_INSYNC_REPLICAS: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
       interval: 10s

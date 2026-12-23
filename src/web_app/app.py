@@ -1,55 +1,86 @@
-from flask import Flask, jsonify, render_template, Response
-import sys, logging
+import logging
+import sys
+from pathlib import Path
 
-from src.utils.comms import read_table
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.templating import Jinja2Templates
+
 from src.kafka.consumer import stream_kafka_messages
+from src.utils.comms import read_table
 
-app = Flask(__name__)
+app = FastAPI()
 
-@app.route('/', methods=["GET"])
-def landing_page():
-    return render_template('index.html')
+# Points to the "templates" directory relative to this file (matching Flask's default)
+BASE_DIR = Path(__file__).resolve().parent
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
-@app.route('/data', methods=["GET"])
-def data_landing_page():
-    return render_template('data.html')
 
-@app.route('/data/products', methods=["GET"])
-def get_products():
-    products_data = read_table('products')
+def _serialize_rows(rows) -> list[dict]:
+    """Converts row mappings to JSON-safe dicts (casting sets to lists)."""
+    return [
+        {k: list(v) if isinstance(v, set) else v for k, v in dict(row).items()}
+        for row in rows
+    ]
+
+
+@app.get("/", response_class=HTMLResponse)
+def landing_page(request: Request):
+    return templates.TemplateResponse(request=request, name="index.html")
+
+
+@app.get("/data", response_class=HTMLResponse)
+def data_landing_page(request: Request):
+    return templates.TemplateResponse(request=request, name="data.html")
+
+
+@app.get("/data/amazon_products")
+def get_amazon_products():
+    products_data = read_table("amazon_products")
     if products_data is None:
-        return jsonify({"error: Products data issue}"}), 404
-    return jsonify([
-    {k: list(v) if isinstance(v, set) else v for k, v in dict(row).items()}
-    for row in products_data
-]), 200
+        raise HTTPException(status_code=404, detail="Amazon products data issue")
+    return _serialize_rows(products_data)
 
-@app.route('/data/users', methods=["GET"])
+@app.get("/data/google_products")
+def get_google_products():
+    products_data = read_table("google_products")
+    if products_data is None:
+        raise HTTPException(status_code=404, detail="Google products data issue")
+    return _serialize_rows(products_data)
+
+@app.get("/data/users")
 def get_users():
-    users_data = read_table('users')
+    users_data = read_table("users")
     if users_data is None:
-        return jsonify({"error: Users data issue"}), 404
-    return jsonify([{k: list(v) if isinstance(v, set) else v for k, v in dict(row).items()}
-                    for row in users_data]), 200
+        raise HTTPException(status_code=404, detail="Users data issue")
+    return _serialize_rows(users_data)
 
-@app.route('/data/metadata', methods=["GET"])
+
+@app.get("/data/metadata")
 def get_search_metadata():
     search_metadata = read_table("search_metadata")
     if search_metadata is None:
-        return jsonify({"error: search metadata data issue"}), 404
-    return jsonify([{k: list(v) if isinstance(v, set) else v for k, v in dict(row).items()}
-                    for row in search_metadata]), 200
+        raise HTTPException(status_code=404, detail="Search metadata data issue")
+    return _serialize_rows(search_metadata)
 
-@app.route('/stream', methods=["GET"])
+
+@app.get("/stream")
 def get_streaming_data():
-    return Response(stream_kafka_messages(), mimetype='text/event-stream')
+    return StreamingResponse(
+        stream_kafka_messages(),
+        media_type="text/event-stream",
+    )
 
-@app.route('/live', methods=['GET'])
-def stream_page():
-    return render_template('stream.html')
+
+@app.get("/live", response_class=HTMLResponse)
+def stream_page(request: Request):
+    return templates.TemplateResponse(request=request, name="stream.html")
+
 
 def main():
-    app.run(debug=True)
+    uvicorn.run("app.app:app", host="0.0.0.0", port=8000, reload=True)
+
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
