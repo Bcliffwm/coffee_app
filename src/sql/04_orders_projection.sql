@@ -32,7 +32,7 @@ SELECT
     NULLIF(data->>'credit_card_num', '')::BIGINT AS credit_card_num,
     NULLIF(data->>'order_time_created', '')::TIMESTAMP
         AS order_time_created,
-    NULLIF(data->>'event_time_change', '')::TIMESTAMP AS event_time_change,
+    NULLIF(NULLIF(data->>'event_time_change', ''), '0.0.0.0.0.0')::TIMESTAMP AS event_time_change,
 
     -- Appended to preserve the existing view's column order.
     NULLIF(data->>'google_product_id', '') AS google_product_id
