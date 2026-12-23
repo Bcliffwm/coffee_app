@@ -41,9 +41,28 @@ google_data_manifest = {
     'search_metadata': ['id', 'status', 'created_at', 'processed_at', 'total_time_taken'],
     'search_parameters': ['engine', 'q', 'location_used'],
     'search_information': ['query_displayed', 'total_results', 'time_taken_displayed'],
-    'shopping_results': ['position', 'title', 'product_id', 'source', 'price', 'extracted_price', 'rating', 'reviews'],
-    
+    'shopping_results': ['position', 'title', 'product_id', 'source', 'price', 'extracted_price', 'rating', 'reviews'],  
 }
+
+MANIFESTS_BY_ENGINE = {
+    "amazon": amazon_data_manifest,
+    "google_shopping": google_data_manifest
+}
+
+def get_manifest_for_page(page: dict) -> dict:
+    """Select the matching data manifest based on the SerpApi engine field."""
+    engine = (
+        page.get("search_parameters", {})
+        .get("engine", "")
+        .lower()
+    )
+    if engine in MANIFESTS_BY_ENGINE:
+        return MANIFESTS_BY_ENGINE[engine]
+    if "amazon" in engine:
+        return amazon_data_manifest
+    if "google" in engine:
+        return google_data_manifest
+    raise ValueError(f"Unsupported or missing search engine in page: {engine!r}")
 
 def land_raw_pages(filename: str):
     """Load complete response pages into PostgreSQL."""
@@ -99,9 +118,14 @@ def get_raw_pages(ingestion_id):
 
 def clean_page(page: dict, data_manifest: dict) -> dict:
     """Keep only the fields in data_manifest for one response page."""
+    manifest = (
+        data_manifest
+        if data_manifest is not None
+        else get_manifest_for_page(page)
+    )
     cleaned_page = {}
 
-    for section, spec in data_manifest.items():
+    for section, spec in manifest.items():
         raw_section = page.get(section)
         if not raw_section:
             continue
@@ -127,15 +151,25 @@ def clean_page(page: dict, data_manifest: dict) -> dict:
 
 def main():
 
-    ingestion_id = land_raw_pages(
-            "./data/streaming_coffee_data_raw.json"
+    # Ingesting the raw data into the Postgres database
+    amazon_ingestion_id = land_raw_pages(
+            "./data/raw/amazon_streaming_data_raw.json"
         )
-    raw_pages = get_raw_pages(ingestion_id)
-    cleaned_pages = [clean_page(page) for page in raw_pages]
+    google_ingestion_id = land_raw_pages(
+        "./data/raw/google_streaming_data_raw.json"
+    )
 
-    with open("./data/processed_coffee_data.json", "w") as file:
-        json.dump(cleaned_pages, file, indent=2)
+    # Retrieving raw data from the database based on ingest id
+    amazon_raw_pages = get_raw_pages(amazon_ingestion_id)
+    google_raw_pages = get_raw_pages(google_ingestion_id)
 
+    amazon_cleaned_pages = [clean_page(page, amazon_data_manifest) for page in amazon_raw_pages]
+    google_cleaned_pages = [clean_page(page, google_data_manifest) for page in google_raw_pages]
+
+    with open("./data/processed/processed_amazon_data.json", "w") as file:
+        json.dump(amazon_cleaned_pages, file, indent=2)
+    with open("./data/processed/processed_google_data.json", "w") as file:
+        json.dump(google_cleaned_pages, file, indent=2)
 
 if __name__ == "__main__":
     main()

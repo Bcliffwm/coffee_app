@@ -4,9 +4,9 @@ import logging
 
 # Default Global parameter for this script
 serpapi_json_url_base = "https://serpapi.com/search.json?engine="
-raw_data_file = "./data/streaming_coffee_data_raw.json"
-amazon_data_file = "./data/amazon_streaming_data_raw.json"
-google_data_file = './data/google_streaming_data_raw.json'
+# raw_data_file = "./data/streaming_coffee_data_raw.json"
+amazon_data_file = "./data/raw/amazon_streaming_data_raw.json"
+google_data_file = './data/raw/google_streaming_data_raw.json'
 
 # I want a URL builder for generating the raw JSON for my project
 def build_serpapi_json_url(*params):
@@ -62,20 +62,22 @@ def main() -> None:
     logging.info("START")
     # Building urls and fetching the data
     amazon_url = build_serpapi_json_url("amazon", "k=Coffee", "amazon_domain=amazon.com")
-    # all_coffee_raw_data = []
-    google_raw_data = []
-    # for coffee_page in fetch_all_coffee_pages(amazon_url):
-    #     logging.info("Got %s", coffee_page)
-    #     all_coffee_raw_data.append(coffee_page)
-
     google_url = build_serpapi_json_url("google_shopping", "location=None", "q=Coffee")
-    # for coffee_page in fetch_all_coffee_pages(google_url):
-    #     logging.info("Got %s", coffee_page)
-    #     google_raw_data.append(coffee_page)    
 
-    # write_raw_streaming_data(google_data_file, google_raw_data)
-    print(amazon_url)
-    print(google_url)
+    amazon_raw_data = []
+    google_raw_data = []
+    
+    for coffee_page in fetch_all_coffee_pages(amazon_url):
+        logging.info("Got %s", coffee_page)
+        amazon_raw_data.append(coffee_page)
+
+    for coffee_page in fetch_all_coffee_pages(google_url):
+        logging.info("Got %s", coffee_page)
+        google_raw_data.append(coffee_page)    
+
+    write_raw_streaming_data(google_data_file, google_raw_data)
+    write_raw_streaming_data(amazon_data_file, amazon_raw_data)
+
 if __name__ == "__main__":
     main()
     

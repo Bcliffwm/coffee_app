@@ -1,11 +1,16 @@
+DROP TABLE IF EXISTS amazon_search_results;
+DROP TABLE IF EXISTS google_search_results;
+DROP TABLE IF EXISTS google_products;
+DROP TABLE IF EXISTS amazon_products;
 DROP TABLE IF EXISTS orders;
-DROP TABLE IF EXISTS order_events;
 DROP TABLE IF EXISTS search_results;
-DROP TABLE IF EXISTS processed_ingestions;
-DROP TABLE IF EXISTS products;
-DROP TABLE IF EXISTS raw_search_pages;
 DROP TABLE IF EXISTS search_metadata;
+DROP TABLE IF EXISTS processed_ingestions;
+DROP TABLE IF EXISTS raw_search_pages;
 DROP TABLE IF EXISTS users;
+
+DROP INDEX IF EXISTS idx_order_events_order_time;
+DROP TABLE IF EXISTS order_events;
 
 -- 1. Staging / Raw Dump Table (matches merged_df)
 CREATE TABLE IF NOT EXISTS raw_search_pages (
@@ -25,9 +30,11 @@ CREATE TABLE IF NOT EXISTS processed_ingestions (
 -- 2. Parent Table: Search API Calls
 CREATE TABLE IF NOT EXISTS search_metadata (
     search_id VARCHAR(64) PRIMARY KEY,
+    ingestion_id UUID NOT NULL
+        REFERENCES processed_ingestions (ingestion_id),
     status VARCHAR(32),
-    created_at TIMESTAMP,
-    processed_at TIMESTAMP,
+    created_at TIMESTAMPTZ,
+    processed_at TIMESTAMPTZ,
     total_time_taken NUMERIC(8, 3),
     search_param_engine VARCHAR(32),
     total_results INT,
@@ -36,7 +43,7 @@ CREATE TABLE IF NOT EXISTS search_metadata (
 );
 
 -- 3. Master Product Catalog (1 row per unique ASIN, ready to join with Orders/Customers)
-CREATE TABLE IF NOT EXISTS products (
+CREATE TABLE IF NOT EXISTS amazon_products (
     asin VARCHAR(32) PRIMARY KEY,
     title TEXT NOT NULL,
     rating NUMERIC(3, 2),
@@ -44,8 +51,14 @@ CREATE TABLE IF NOT EXISTS products (
     price_per_unit NUMERIC(10, 2)
 );
 
+CREATE TABLE IF NOT EXISTS google_products (
+    product_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    rating NUMERIC(3, 2),
+    reviews INTEGER
+);
 -- 4. Bridge Table: Where & how each product appeared in a search
-CREATE TABLE IF NOT EXISTS search_results (
+CREATE TABLE IF NOT EXISTS amazon_search_results (
     result_id SERIAL PRIMARY KEY,
     search_id VARCHAR(64) NOT NULL,
     asin VARCHAR(32) NOT NULL,
@@ -58,7 +71,7 @@ CREATE TABLE IF NOT EXISTS search_results (
         ON DELETE CASCADE,
     CONSTRAINT fk_product_asin
         FOREIGN KEY (asin)
-        REFERENCES products (asin)
+        REFERENCES amazon_products (asin)
         ON DELETE CASCADE
 );
 
@@ -95,26 +108,58 @@ CREATE TABLE IF NOT EXISTS order_events (
     kafka_offset BIGINT NOT NULL,
     payload JSONB NOT NULL
 );
-
 CREATE INDEX IF NOT EXISTS idx_order_events_order_time
     ON order_events (order_id, event_time);
 
-CREATE TABLE IF NOT EXISTS orders AS
-SELECT
-    (payload->>'event_id') AS event_id,
-    (payload->>'order_id') AS order_id,
-    (payload->>'user_id')::INT AS user_id,
-    (payload->>'asin') AS asin,
-    (payload->>'status') AS status,
-    (payload->>'event_type') AS event_type,
-    (payload->>'quantity')::INT AS quantity,
-    (payload->>'current_price')::NUMERIC(10, 2) AS current_price,
-    (payload->>'total_price')::NUMERIC(10, 2) AS total_price,
-    (payload->>'discounted_price')::NUMERIC(10, 2) AS discounted_price,
-    (payload->>'membership_discount_rate')::NUMERIC(5, 4) AS membership_discount_rate,
-    (payload->>'subscription_tier') AS subscription_tier,
-    (payload->>'credit_card_num')::BIGINT AS credit_card_num,
-    (payload->>'order_time_created')::TIMESTAMP AS order_time_created,
-    (payload->>'event_time_change') AS event_time_change
-FROM order_events
-WHERE payload IS NOT NULL;
+CREATE TABLE IF NOT EXISTS google_search_results (result_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    search_id VARCHAR(64) NOT NULL,
+    product_id TEXT NOT NULL,
+    position INTEGER,
+    source TEXT,
+    displayed_price TEXT,
+    listed_price NUMERIC(10, 2),
+
+    CONSTRAINT fk_google_result_search
+        FOREIGN KEY (search_id)
+        REFERENCES search_metadata (search_id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_google_result_product
+        FOREIGN KEY (product_id)
+        REFERENCES google_products (product_id)
+        ON DELETE CASCADE
+);
+
+CREATE TABLE orders (
+    order_id TEXT PRIMARY KEY,
+
+    -- Identifies the catalog product being ordered.
+    asin VARCHAR(32)
+        REFERENCES amazon_products (asin),
+
+    google_product_id TEXT
+        REFERENCES google_products (product_id),
+
+    user_id INTEGER
+        REFERENCES users (user_id),
+
+    status TEXT,
+    event_id TEXT,
+    event_type TEXT,
+    quantity INTEGER,
+    current_price NUMERIC(10, 2),
+    total_price NUMERIC(10, 2),
+    discounted_price NUMERIC(10, 2),
+    membership_discount_rate NUMERIC(5, 4),
+    subscription_tier VARCHAR(16),
+    order_time_created TIMESTAMP,
+    event_time_change TIMESTAMP,
+
+    -- An order must point to exactly one product catalog.
+    CONSTRAINT chk_orders_one_product
+        CHECK (
+            (asin IS NOT NULL AND google_product_id IS NULL)
+            OR
+            (asin IS NULL AND google_product_id IS NOT NULL)
+        )
+);
