@@ -181,28 +181,26 @@ def convert_currencies(data_chunk: list[dict]):
 
 def main():
 
-    # # Ingesting the raw data into the Postgres database
-    # amazon_ingestion_id = land_raw_pages(
-    #         "./data/raw/amazon_streaming_data_raw.json"
-    #     )
+    # Ingesting the raw data into the Postgres database
+    amazon_ingestion_id = land_raw_pages(
+            "./data/raw/amazon_streaming_data_raw.json"
+        )
     google_ingestion_id = land_raw_pages(
         "./data/raw/google_streaming_data_raw.json"
     )
 
     # Retrieving raw data from the database based on ingest id
-    # amazon_raw_pages = get_raw_pages(amazon_ingestion_id)
+    amazon_raw_pages = get_raw_pages(amazon_ingestion_id)
     google_raw_pages = get_raw_pages(google_ingestion_id)
 
-    print(google_raw_pages[1].get('search_parameters'))
-    # amazon_cleaned_pages = [clean_page(page, amazon_data_manifest) for page in amazon_raw_pages]
+    amazon_cleaned_pages = [clean_page(page, amazon_data_manifest) for page in amazon_raw_pages]
     google_cleaned_pages = [clean_page(page, google_data_manifest) for page in google_raw_pages]
     convert_currencies(google_cleaned_pages)
 
-    print(google_cleaned_pages)
-    # with open("./data/processed/processed_amazon_data.json", "w") as file:
-    #     json.dump(amazon_cleaned_pages, file, indent=2)
-    # with open("./data/processed/processed_google_data.json", "w") as file:
-    #     json.dump(google_cleaned_pages, file, indent=2)
+    with open("./data/processed/processed_amazon_data.json", "w") as file:
+        json.dump(amazon_cleaned_pages, file, indent=2)
+    with open("./data/processed/processed_google_data.json", "w") as file:
+        json.dump(google_cleaned_pages, file, indent=2)
 
 if __name__ == "__main__":
     main()
