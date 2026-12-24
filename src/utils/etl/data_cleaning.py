@@ -148,28 +148,61 @@ def clean_page(page: dict, data_manifest: dict) -> dict:
 
     return cleaned_page
 
+def convert_currencies(data_chunk: list[dict]):
+    exchange_rate_to_usd = {
+    "euro": 1.0674,
+    "yen": 0.006171,
+    "rupee": .011,
+    "columbia_peso": .00029,
+    "usd": 1.0
+    }
+
+    country_to_currency = {
+    "italy": "euro",
+    "japan": "yen",
+    "india": "rupee",
+    "colombia": "columbia_peso",
+    "united_states": "usd"
+    }
+    
+    for page in data_chunk:
+        location = page.get('search_parameters', {}).get('location_used')
+        country = location.split(",")[-1].strip().lower()
+        currency_key = country_to_currency.get(country)
+        rate = 1.0 if currency_key == "usd" else exchange_rate_to_usd.get(currency_key)
+
+        if rate is None:
+            print(f"Warning: No exchange rate mapped for location: {location}")
+            continue
+        for item in page.get('shopping_results', []):
+            price = item.get('extracted_price')
+            if price is not None:
+                item['extracted_price'] = round(price * rate, 2)
 
 def main():
 
-    # Ingesting the raw data into the Postgres database
-    amazon_ingestion_id = land_raw_pages(
-            "./data/raw/amazon_streaming_data_raw.json"
-        )
+    # # Ingesting the raw data into the Postgres database
+    # amazon_ingestion_id = land_raw_pages(
+    #         "./data/raw/amazon_streaming_data_raw.json"
+    #     )
     google_ingestion_id = land_raw_pages(
         "./data/raw/google_streaming_data_raw.json"
     )
 
     # Retrieving raw data from the database based on ingest id
-    amazon_raw_pages = get_raw_pages(amazon_ingestion_id)
+    # amazon_raw_pages = get_raw_pages(amazon_ingestion_id)
     google_raw_pages = get_raw_pages(google_ingestion_id)
 
-    amazon_cleaned_pages = [clean_page(page, amazon_data_manifest) for page in amazon_raw_pages]
+    print(google_raw_pages[1].get('search_parameters'))
+    # amazon_cleaned_pages = [clean_page(page, amazon_data_manifest) for page in amazon_raw_pages]
     google_cleaned_pages = [clean_page(page, google_data_manifest) for page in google_raw_pages]
+    convert_currencies(google_cleaned_pages)
 
-    with open("./data/processed/processed_amazon_data.json", "w") as file:
-        json.dump(amazon_cleaned_pages, file, indent=2)
-    with open("./data/processed/processed_google_data.json", "w") as file:
-        json.dump(google_cleaned_pages, file, indent=2)
+    print(google_cleaned_pages)
+    # with open("./data/processed/processed_amazon_data.json", "w") as file:
+    #     json.dump(amazon_cleaned_pages, file, indent=2)
+    # with open("./data/processed/processed_google_data.json", "w") as file:
+    #     json.dump(google_cleaned_pages, file, indent=2)
 
 if __name__ == "__main__":
     main()

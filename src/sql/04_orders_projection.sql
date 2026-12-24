@@ -53,6 +53,9 @@ ALTER TABLE orders
 ALTER TABLE orders
     ADD COLUMN IF NOT EXISTS credit_card_num BIGINT;
 
+ALTER TABLE google_products
+    ADD COLUMN IF NOT EXISTS current_price NUMERIC(10, 2);
+
 -- Preserve the current one-row-per-event behavior.
 CREATE UNIQUE INDEX IF NOT EXISTS orders_event_id_unique
     ON orders (event_id);
