@@ -4,9 +4,11 @@ import logging
 
 # Default Global parameter for this script
 serpapi_json_url_base = "https://serpapi.com/search.json?engine="
-# raw_data_file = "./data/streaming_coffee_data_raw.json"
+
 amazon_data_file = "./data/raw/amazon_streaming_data_raw.json"
+
 google_data_file = './data/raw/google_streaming_data_raw.json'
+google_locations = ['None,Piedmont,Italy', 'Tokyo,Japan', 'Bogota,Colombia']
 
 # I want a URL builder for generating the raw JSON for my project
 def build_serpapi_json_url(*params):
@@ -57,7 +59,6 @@ def write_raw_streaming_data(filename, my_data):
     with open(filename, mode="w+") as file:
         file.write(json.dumps(my_data))
 
-# Writing the data locally first - TODO: get data ingested into the Postgres instance
 def main() -> None:
     logging.info("START")
     # Building urls and fetching the data
@@ -71,9 +72,10 @@ def main() -> None:
         logging.info("Got %s", coffee_page)
         amazon_raw_data.append(coffee_page)
 
-    for coffee_page in fetch_all_coffee_pages(google_url):
-        logging.info("Got %s", coffee_page)
-        google_raw_data.append(coffee_page)    
+    for loc in google_locations:
+        google_url = build_serpapi_json_url("google_shopping", f"location={loc}", "q=Coffee")
+        for coffee_page in fetch_all_coffee_pages(google_url):
+                google_raw_data.append(coffee_page)     
 
     write_raw_streaming_data(google_data_file, google_raw_data)
     write_raw_streaming_data(amazon_data_file, amazon_raw_data)

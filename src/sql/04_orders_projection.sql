@@ -3,7 +3,6 @@ BEGIN;
 -- Prevent event inserts while the view, trigger, and backfill are updated.
 LOCK TABLE order_events IN SHARE ROW EXCLUSIVE MODE;
 
-
 -- Extract fields from flat payloads or nested order_details.
 -- Top-level fields take precedence if a field appears in both places.
 CREATE OR REPLACE VIEW order_events_projection AS
@@ -53,9 +52,8 @@ ALTER TABLE orders
 ALTER TABLE orders
     ADD COLUMN IF NOT EXISTS credit_card_num BIGINT;
 
--- Preserve the current one-row-per-event behavior.
-CREATE UNIQUE INDEX IF NOT EXISTS orders_event_id_unique
-    ON orders (event_id);
+ALTER TABLE google_products
+    ADD COLUMN IF NOT EXISTS current_price NUMERIC(10, 2);
 
 
 -- Add catalog references and enforce exactly one product ID.
@@ -115,43 +113,43 @@ LANGUAGE plpgsql
 AS $$
 BEGIN
     INSERT INTO orders (
-        event_id,
         order_id,
         user_id,
         asin,
+        google_product_id,
         status,
-        event_type,
         quantity,
         current_price,
         total_price,
         discounted_price,
-        membership_discount_rate,
-        subscription_tier,
         credit_card_num,
-        order_time_created,
-        event_time_change,
-        google_product_id
+        order_time_created
     )
     SELECT
-        event_id,
         order_id,
         user_id,
         asin,
-        status,
-        event_type,
+        google_product_id,
+        CASE
+            WHEN status IN ('ORDER PENDING', 'ORDERED', 'SHIPPED', 'DELAYED')
+                THEN 'PROCESSING'
+            WHEN status = 'DELIVERED'
+                THEN 'COMPLETED'
+            WHEN status = 'CANCELLED'
+                THEN 'CANCELLED'
+            ELSE NULL
+        END,
         quantity,
         current_price,
         total_price,
         discounted_price,
-        membership_discount_rate,
-        subscription_tier,
         credit_card_num,
-        order_time_created,
-        event_time_change,
-        google_product_id
+        order_time_created
     FROM order_events_projection
     WHERE event_id = NEW.event_id
-    ON CONFLICT (event_id) DO NOTHING;
+    
+    ON CONFLICT (order_id) DO UPDATE
+    SET status = EXCLUDED.status;
 
     RETURN NEW;
 END;
@@ -168,41 +166,30 @@ EXECUTE FUNCTION insert_order_from_event();
 
 -- Add historical events that have not already been projected.
 INSERT INTO orders (
-    event_id,
     order_id,
     user_id,
     asin,
     status,
-    event_type,
     quantity,
     current_price,
     total_price,
     discounted_price,
-    membership_discount_rate,
-    subscription_tier,
     credit_card_num,
     order_time_created,
-    event_time_change,
     google_product_id
 )
 SELECT
-    event_id,
     order_id,
     user_id,
     asin,
     status,
-    event_type,
     quantity,
     current_price,
     total_price,
     discounted_price,
-    membership_discount_rate,
-    subscription_tier,
     credit_card_num,
     order_time_created,
-    event_time_change,
     google_product_id
-FROM order_events_projection
-ON CONFLICT (event_id) DO NOTHING;
+FROM order_events_projection;
 
 COMMIT;

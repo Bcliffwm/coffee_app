@@ -1,6 +1,3 @@
-# import requests
-# import json
-import sqlalchemy
 from sqlalchemy import text
 from src.utils.comms import get_sqlalchemy_engine
 import random
@@ -10,48 +7,23 @@ from pprint import pprint
 
 engine = get_sqlalchemy_engine()
 
-# metadata = sqlalchemy.MetaData()
-# metadata.reflect(bind=engine)
-# products_table = metadata.tables["products"]
-# users_table = metadata.tables["users"]
-
 event_types = ["ORDER CREATED", "STATUS CHANGE"]
-
-# for column in products_table.columns.values():
-#     if isinstance(column.type, sqlalchemy.Numeric):
-#         column.type.asdecimal = True
-
-# for column in users_table.columns.values():
-#     if isinstance(column.type, sqlalchemy.Numeric):
-#         column.type.asdecimal = True
 
 def process_user_data() -> list:
 
     with engine.connect() as con:
         user_result = con.execute(
             text(
-                """SELECT * FROM users
-                LIMIT 100"""
+                """SELECT * FROM users"""
             )
         )
         user_rows = user_result.mappings().fetchall()
 
-    desired_keys = ['user_id', 'credit_card_num', 'subscription_tier', 'membership_discount_rate']
+    desired_keys = ['user_id', 'credit_card_num', 'membership_discount_rate']
     user_order_info = [{k: d[k] for k in desired_keys} for d in user_rows]
 
     return user_order_info
 
-# def process_products_data() -> list:
-#     with engine.connect() as con:
-#         coffee_result = con.execute(
-#             text(
-#                 """SELECT asin, current_price FROM products
-#                 """
-#             )
-#         )
-#         coffee_rows = [dict(row) for row in coffee_result.mappings().fetchall()]
-
-#     return coffee_rows
 def process_products_data() -> list:
     """Get orderable products from both source catalogs."""
     query = text("""
@@ -105,37 +77,14 @@ def create_order(users_data: list, products_data: list) -> dict:
     order['quantity'] = quantity
     order['total_price'] = total_price
     order['discounted_price'] = round(total_price - (total_price * user['membership_discount_rate']), 2)
-    order['status'] = "ORDER PENDING"
     order['order_time_created'] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    return order
-
-# def create_event(order: dict, event_type: str = "ORDER PENDING"):
-#     statuses = ["ORDER PENDING","ORDER PENDING", "ORDERED", "SHIPPED", "DELIVERED", "CANCELLED", "DELAYED"]
     
-#     event_type = random.choice(event_types)
-
-#     if event_type == "STATUS CHANGE":
-#         event = {
-#                 "event_id": secrets.token_urlsafe(8),
-#                 "event_type": event_type,
-#                 'event_time_change': datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-#                 "status": random.choice(statuses),
-#                 "order_details": order
-#             }
-#     else:
-#         event = {
-#                 "event_id": secrets.token_urlsafe(8),
-#                 "event_type": event_type,
-#                 'event_time_change': "0.0.0.0.0.0",
-#                 "status": "ORDER PENDING",
-#                 "order_details": order
-#             }
-
-#     return event
+    order.pop('membership_discount_rate')
+    
+    return order
 
 def create_event(order: dict, event_type: str = "ORDER PENDING") -> dict:
     statuses = [
-        "ORDER PENDING",
         "ORDER PENDING",
         "ORDERED",
         "SHIPPED",
@@ -159,7 +108,7 @@ def create_event(order: dict, event_type: str = "ORDER PENDING") -> dict:
             **order,
             "event_id": secrets.token_urlsafe(8),
             "event_type": event_type,
-            "event_time_change": "0.0.0.0.0.0",
+            "event_time_change": order['order_time_created'],
             "status": "ORDER PENDING",
         }
 
@@ -169,8 +118,7 @@ def main():
     user_data = process_user_data()
     coffee_data = process_products_data()
 
-    for i in range(5):
-        pprint(create_event(create_order(user_data, coffee_data)))
+    pprint(create_event(create_order(user_data, coffee_data)))
 
 if __name__ == "__main__":
     main()

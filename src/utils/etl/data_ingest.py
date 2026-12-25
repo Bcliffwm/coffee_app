@@ -2,69 +2,79 @@ import argparse
 from uuid import UUID
 
 import pandas as pd
-from sqlalchemy import text
+from sqlalchemy import text, func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
 from src.utils.comms import get_sqlalchemy_engine
-from src.utils.etl.data_cleaning import (
-    clean_page,
-    get_raw_pages,
-    land_raw_pages,
-    amazon_data_manifest,
-    google_data_manifest
-)
 from src.utils.data_generator.generate_users import generate_users
+from src.utils.etl.data_cleaning import (
+    amazon_data_manifest,
+    clean_page,
+    convert_currencies,
+    get_raw_pages,
+    google_data_manifest,
+    land_raw_pages,
+)
 
-RAW_JSON_AMAZON_PATH = "./data/raw/amazon_streaming_data_raw.json"
-RAW_JSON_GOOGLE_PATH = "./data/raw/google_streaming_data_raw.json"
+
 SOURCE_CONFIG = {
     "amazon": {
         "engine": "amazon",
-        "processed_path": "./data/processed/",
-        "manifest": amazon_data_manifest
+        "raw_path": "./data/raw/amazon_streaming_data_raw.json",
+        "manifest": amazon_data_manifest,
+        "product_key": "asin",
     },
     "google": {
         "engine": "google_shopping",
-        "processed_path": "./data/processed/",
-        "manifest": google_data_manifest
-    }
+        "raw_path": "./data/raw/google_streaming_data_raw.json",
+        "manifest": google_data_manifest,
+        "product_key": "product_id",
+    },
 }
 
-def insert_products_if_new(pd_table, connection, keys, data_iter):
-    """Insert products while leaving existing ASINs unchanged."""
-    rows = [dict(zip(keys, row)) for row in data_iter]
 
-    if not rows:
-        return 0
+def insert_if_new(key_column: str, update_columns: list[str] | None = None):
+    """
+    Insert rows into PostgreSQL.
 
-    statement = (
-        pg_insert(pd_table.table)
-        .values(rows)
-        .on_conflict_do_nothing(index_elements=["asin"])
-    )
-
-    result = connection.execute(statement)
-    return result.rowcount
-
-def insert_if_new(key_column: str):
+    On a key conflict:
+    - Update the specified columns when update_columns is provided.
+    - Otherwise, leave the existing row unchanged.
+    """
+    update_columns = update_columns or []
 
     def insert_rows(pd_table, connection, keys, data_iter):
         rows = [dict(zip(keys, row)) for row in data_iter]
+
         if not rows:
             return 0
 
-        statement = (
-            pg_insert(pd_table.table)
-            .values(rows)
-            .on_conflict_do_nothing(index_elements=[key_column])
-        )
+        statement = pg_insert(pd_table.table).values(rows)
+
+        if update_columns:
+            updates = {
+                column: func.coalesce(
+                    statement.excluded[column],
+                    pd_table.table.c[column],
+                )
+                for column in update_columns
+            }
+
+            statement = statement.on_conflict_do_update(
+                index_elements=[key_column],
+                set_=updates,
+            )
+        else:
+            statement = statement.on_conflict_do_nothing(
+                index_elements=[key_column]
+            )
 
         result = connection.execute(statement)
         return result.rowcount
-    return insert_rows
 
+    return insert_rows
 def insert_data(
     table_name: str,
     data_df: pd.DataFrame,
@@ -99,17 +109,23 @@ def insert_data(
             method=method,
             dtype=dtype,
         )
-    except (IntegrityError) as exc:
-        orig = getattr(exc, "orig", None) or getattr(exc.__cause__, "orig", exc)
+    except IntegrityError as exc:
+        original_error = (
+            getattr(exc, "orig", None)
+            or getattr(exc.__cause__, "orig", exc)
+        )
+
         raise RuntimeError(
-            f"Database rejected insert into {table_name}: {orig}"
+            f"Database rejected insert into {table_name}: "
+            f"{original_error}"
         ) from exc
+
 
 def build_search_metadata_dataframe(
     cleaned_pages: list[dict],
     ingestion_id: UUID,
 ) -> pd.DataFrame:
-    """Build common search metadata for either source."""
+    """Build shared search metadata for either source."""
     search_rows = []
 
     for page in cleaned_pages:
@@ -122,7 +138,7 @@ def build_search_metadata_dataframe(
         if not search_id:
             raise ValueError(
                 "A page is missing search_metadata.id. "
-                "The search results cannot be linked to a search."
+                "Its results cannot be linked to a search."
             )
 
         search_rows.append({
@@ -158,65 +174,63 @@ def build_search_metadata_dataframe(
 
     return search_metadata_df
 
-def build_amazon_dataframes(cleaned_pages: list[dict]):
-    """Transform cleaned API pages into the three database DataFrames."""
-    search_rows = []
-    product_dfs = []
+
+def collect_search_results(
+    cleaned_pages: list[dict],
+    results_section: str,
+) -> pd.DataFrame:
+    """
+    Collect source results and attach each page's parent search ID.
+    """
+    rows = []
 
     for page in cleaned_pages:
         metadata = page.get("search_metadata") or {}
-        params = page.get("search_parameters") or {}
-        information = page.get("search_information") or {}
-
         search_id = metadata.get("id")
 
         if not search_id:
             raise ValueError(
                 "A page is missing search_metadata.id; "
-                "it cannot be linked to search results."
+                "its results cannot be linked to a search."
             )
 
-        # Explicitly map fields to the search_metadata table.
-        search_rows.append({
-            "search_id": search_id,
-            "status": metadata.get("status"),
-            "created_at": metadata.get("created_at"),
-            "processed_at": metadata.get("processed_at"),
-            "total_time_taken": metadata.get("total_time_taken"),
-            "search_param_engine": params.get("engine"),
-            "total_results": information.get("total_results"),
-            "query_displayed": information.get("query_displayed"),
-            "page": information.get("page"),
-        })
+        results = page.get(results_section) or []
 
-        results = page.get("organic_results") or page.get("shopping_results") or []
+        if not isinstance(results, list):
+            raise ValueError(
+                f"{results_section} must be a list "
+                f"for search {search_id}."
+            )
 
-        if results:
-            df_page = pd.DataFrame.from_records(results)
-            df_page["search_id"] = search_id
-            product_dfs.append(df_page)
+        for result in results:
+            if not isinstance(result, dict):
+                raise ValueError(
+                    f"An item in {results_section} for search "
+                    f"{search_id} is not a JSON object."
+                )
 
-    search_metadata_df = pd.DataFrame(search_rows)
+            # Assign search_id last so the parent page's ID takes precedence.
+            rows.append({**result, "search_id": search_id})
 
-    # Stop rather than silently choose between multiple pages with the
-    # same search ID. The database schema expects one row per search ID.
-    if search_metadata_df["search_id"].duplicated().any():
-        raise ValueError(
-            "The batch contains duplicate search IDs. "
-            "Inspect the raw pages before loading."
-        )
+    return pd.DataFrame(rows)
 
-    search_metadata_df["created_at"] = pd.to_datetime(
-        search_metadata_df["created_at"],
-        errors="raise",
-        utc=True,
-    )
-    search_metadata_df["processed_at"] = pd.to_datetime(
-        search_metadata_df["processed_at"],
-        errors="raise",
-        utc=True,
-    )
 
+def add_missing_columns(
+    data_df: pd.DataFrame,
+    columns: list[str],
+) -> pd.DataFrame:
+    """Add optional fields that were absent from the whole batch."""
+    for column in columns:
+        if column not in data_df.columns:
+            data_df[column] = None
+
+    return data_df
+
+
+def build_amazon_dataframes(
+    cleaned_pages: list[dict],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Build Amazon product and search-result DataFrames."""
     product_columns = [
         "asin",
         "title",
@@ -233,52 +247,63 @@ def build_amazon_dataframes(cleaned_pages: list[dict]):
         "listed_price",
     ]
 
-    # A search can be valid even when it returns no organic products.
-    if not product_dfs:
+    results_df = collect_search_results(
+        cleaned_pages,
+        results_section="organic_results",
+    )
+
+    if results_df.empty:
         return (
-            search_metadata_df,
             pd.DataFrame(columns=product_columns),
             pd.DataFrame(columns=result_columns),
         )
 
-    all_results_df = pd.concat(product_dfs, ignore_index=True)
-
-    # Optional fields may be absent from every result in a batch.
-    for column in [
-        "asin",
-        "title",
-        "rating",
-        "position",
-        "sponsored",
-        "extracted_price",
-        "extracted_price_unit",
-    ]:
-        if column not in all_results_df.columns:
-            all_results_df[column] = None
-
-    # The source is expected to provide booleans or missing values.
-    # Do not use astype(bool): a string like "False" becomes True.
-    sponsored_values = all_results_df["sponsored"]
-
-    invalid_sponsored = (
-        sponsored_values.notna()
-        & ~sponsored_values.isin([True, False])
+    results_df = add_missing_columns(
+        results_df,
+        [
+            "asin",
+            "title",
+            "rating",
+            "position",
+            "sponsored",
+            "extracted_price",
+            "extracted_price_unit",
+        ],
     )
-    if invalid_sponsored.any():
+
+    if (
+        results_df["asin"].isna().any()
+        or results_df["title"].isna().any()
+        or results_df["asin"].eq("").any()
+        or results_df["title"].eq("").any()
+    ):
         raise ValueError(
-            "Found a sponsored value that is not a boolean. "
-            "Inspect the source data before loading."
+            "An Amazon result is missing asin or title."
         )
 
-    all_results_df["sponsored"] = sponsored_values.fillna(False)
+    sponsored = results_df["sponsored"]
 
-    # Prefer a single observation containing both price fields.
-    product_candidates = all_results_df.copy()
+    invalid_sponsored = (
+        sponsored.notna()
+        & ~sponsored.isin([True, False])
+    )
+
+    if invalid_sponsored.any():
+        raise ValueError(
+            "An Amazon sponsored value is not a boolean."
+        )
+
+    results_df["sponsored"] = sponsored.fillna(False)
+
+    # Preserve the previous selection rule: prefer a record containing
+    # both price fields, then a record containing a price.
+    product_candidates = results_df.copy()
 
     product_candidates["has_price_pair"] = (
         product_candidates["extracted_price"].notna()
         & product_candidates["extracted_price_unit"].notna()
     )
+
     product_candidates["has_price"] = (
         product_candidates["extracted_price"].notna()
     )
@@ -300,16 +325,14 @@ def build_amazon_dataframes(cleaned_pages: list[dict]):
             ]
         ]
         .drop_duplicates(subset=["asin"], keep="first")
-        .fillna({"extracted_price": 0, "extracted_price_unit": 0})
         .rename(columns={
             "extracted_price": "current_price",
             "extracted_price_unit": "price_per_unit",
         })
     )
 
-    # Keep the price observed for each individual search appearance.
     search_results_df = (
-        all_results_df[
+        results_df[
             [
                 "search_id",
                 "asin",
@@ -318,92 +341,166 @@ def build_amazon_dataframes(cleaned_pages: list[dict]):
                 "extracted_price",
             ]
         ]
-        .rename(columns={"extracted_price": "listed_price"})
+        .rename(columns={
+            "extracted_price": "listed_price",
+        })
     )
 
-    return search_metadata_df, products_df, search_results_df
+    return products_df, search_results_df
 
-def build_google_dataframes(cleaned_pages: list[dict]):
+
+def build_google_dataframes(
+    cleaned_pages: list[dict],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Build Google Shopping product and search-result DataFrames."""
-    product_rows = []
-    result_rows = []
+    product_columns = [
+        "product_id",
+        "title",
+        "rating",
+        "reviews",
+        "current_price"
+    ]
+
+    result_columns = [
+        "search_id",
+        "product_id",
+        "position",
+        "source",
+        "displayed_price",
+        "listed_price",
+    ]
+
+    results_df = collect_search_results(
+        cleaned_pages,
+        results_section="shopping_results",
+    )
+
+    if results_df.empty:
+        return (
+            pd.DataFrame(columns=product_columns),
+            pd.DataFrame(columns=result_columns),
+        )
+
+    results_df = add_missing_columns(
+        results_df,
+        [
+            "product_id",
+            "title",
+            "rating",
+            "reviews",
+            "position",
+            "source",
+            "price",
+            "extracted_price",
+        ],
+    )
+
+    if (
+        results_df["product_id"].isna().any()
+        or results_df["title"].isna().any()
+        or results_df["product_id"].eq("").any()
+        or results_df["title"].eq("").any()
+    ):
+        raise ValueError(
+            "A Google Shopping result is missing product_id or title."
+        )
+
+    # Associate each result with its page's search timestamp.
+    search_times = {}
 
     for page in cleaned_pages:
         metadata = page.get("search_metadata") or {}
         search_id = metadata.get("id")
 
-        if not search_id:
-            raise ValueError("A page is missing search_metadata.id.")
+        search_times[search_id] = (
+            metadata.get("processed_at")
+            or metadata.get("created_at")
+        )
 
-        for result in page.get("shopping_results") or []:
-            product_id = result.get("product_id")
-            title = result.get("title")
+    product_candidates = results_df.copy()
 
-            if not product_id or not title:
-                raise ValueError(
-                    f"Google result for search {search_id} "
-                    "is missing product_id or title."
-                )
-
-            product_rows.append({
-                "product_id": product_id,
-                "title": title,
-                "rating": result.get("rating"),
-                "reviews": result.get("reviews"),
-            })
-
-            result_rows.append({
-                "search_id": search_id,
-                "product_id": product_id,
-                "position": result.get("position"),
-                "source": result.get("source"),
-                "displayed_price": result.get("price"),
-                "listed_price": result.get("extracted_price"),
-            })
-
-    products_df = pd.DataFrame(
-        product_rows,
-        columns=["product_id", "title", "rating", "reviews"],
-    ).drop_duplicates(subset=["product_id"], keep="first")
-
-    results_df = pd.DataFrame(
-        result_rows,
-        columns=[
-            "search_id",
-            "product_id",
-            "position",
-            "source",
-            "displayed_price",
-            "listed_price",
-        ],
+    product_candidates["observed_at"] = pd.to_datetime(
+        product_candidates["search_id"].map(search_times),
+        errors="raise",
+        utc=True,
     )
 
-    return products_df, results_df
+    product_candidates["has_price"] = (
+        product_candidates["extracted_price"].notna()
+    )
 
-def build_user_dataframe():
-    schema_cols = ["user_id", 
-                   "name", 
-                   "username", 
-                   "ssn", 
-                   "job_title", 
-                   "email", 
-                   "street_address", 
-                   "city", "state_abbr", 
-                   "zip_code",
-                   "card_name",
-                   "cardholder_name",
-                   "credit_card_num",
-                   "expiration_date",
-                   "security_number",
-                   "subscription_tier",
-                   "membership_discount_rate"]
+    # Prefer the latest result with an available price for each product.
+    products_df = (
+        product_candidates
+        .sort_values(
+            by=["has_price", "observed_at"],
+            ascending=[False, False],
+            na_position="last",
+            kind="stable",
+        )
+        .drop_duplicates(subset=["product_id"], keep="first")
+        .rename(columns={"extracted_price": "current_price"})
+        [product_columns]
+    )
+
+    search_results_df = (
+        results_df[
+            [
+                "search_id",
+                "product_id",
+                "position",
+                "source",
+                "price",
+                "extracted_price"
+            ]
+        ]
+        .rename(columns={
+            "price": "displayed_price",
+            "extracted_price": "listed_price"
+        })
+    )
+
+    return products_df, search_results_df
+
+
+def build_user_dataframe() -> pd.DataFrame:
+    """Generate a DataFrame matching the users table."""
+    schema_columns = [
+        "user_id",
+        "name",
+        "username",
+        "ssn",
+        "job_title",
+        "email",
+        "street_address",
+        "city",
+        "state_abbr",
+        "zip_code",
+        "card_name",
+        "cardholder_name",
+        "credit_card_num",
+        "expiration_date",
+        "security_number",
+        "subscription_tier",
+        "membership_discount_rate",
+    ]
+
     all_users = generate_users()
-    users_df = pd.DataFrame.from_dict(all_users, orient="index").reset_index(names="user_id")
-    users_df = users_df.rename(columns={"job":"job_title", "mail": "email"})
-    return users_df[schema_cols]
+
+    users_df = (
+        pd.DataFrame.from_dict(all_users, orient="index")
+        .reset_index(names="user_id")
+        .rename(columns={
+            "job": "job_title",
+            "mail": "email",
+        })
+    )
+
+    return users_df[schema_columns]
+
 
 def seed_users():
-    """Generate users and insert any user IDs not already in the database"""
+    """Generate users and insert any user IDs not already present."""
     users_df = build_user_dataframe()
     engine = get_sqlalchemy_engine()
 
@@ -414,7 +511,9 @@ def seed_users():
             connection,
             method=insert_if_new("user_id"),
         )
-    print("Finished seeding the users")
+
+    print("Finished seeding users.")
+
 
 def process_ingestion(ingestion_id: UUID, source_key: str):
     """Clean and load one existing raw ingestion batch."""
@@ -427,7 +526,7 @@ def process_ingestion(ingestion_id: UUID, source_key: str):
 
     if not raw_pages:
         raise ValueError(
-            f"No raw pages found for ingestion ID {ingestion_id}"
+            f"No raw pages found for ingestion ID {ingestion_id}."
         )
 
     cleaned_pages = [
@@ -435,28 +534,30 @@ def process_ingestion(ingestion_id: UUID, source_key: str):
         for page in raw_pages
     ]
 
-    # Both Amazon and Google results need a parent search row.
+    # Preserves your existing behavior: convert_currencies is expected
+    # to modify cleaned_pages in place.
+    if source_key == "google":
+        convert_currencies(cleaned_pages)
+
     search_metadata_df = build_search_metadata_dataframe(
         cleaned_pages,
         ingestion_id,
     )
 
     if source_key == "amazon":
-        # The current Amazon function also returns metadata.
-        # Use the shared metadata DataFrame instead.
-        _, products_df, search_results_df = build_amazon_dataframes(
+        products_df, search_results_df = build_amazon_dataframes(
             cleaned_pages
         )
-        product_key = "asin"
-
     elif source_key == "google":
         products_df, search_results_df = build_google_dataframes(
             cleaned_pages
         )
-        product_key = "product_id"
+    else:
+        raise ValueError(f"Unsupported source: {source_key!r}")
 
     engine = get_sqlalchemy_engine()
 
+    # The marker and all source-table inserts commit together.
     with engine.begin() as connection:
         claimed_id = connection.execute(
             text("""
@@ -472,19 +573,17 @@ def process_ingestion(ingestion_id: UUID, source_key: str):
             print(f"Batch {ingestion_id} was already processed; skipping.")
             return
 
-        # Insert the parent search rows before the search results.
         insert_data(
             "search_metadata",
             search_metadata_df,
             connection,
         )
 
-        # Insert product rows before the search results that reference them.
         insert_data(
             f"{source_key}_products",
             products_df,
             connection,
-            method=insert_if_new(product_key),
+            method=insert_if_new(config["product_key"], update_columns=['current_price'] if source_key == "google" else None),
         )
 
         insert_data(
@@ -495,55 +594,73 @@ def process_ingestion(ingestion_id: UUID, source_key: str):
 
     print(f"Successfully processed {source_key} batch: {ingestion_id}")
 
-def main(amazon_ingestion_id: UUID | None = None, google_ingestion_id: UUID | None = None):
-    if amazon_ingestion_id is None:
-        # Land a new batch before processing it.
-        amazon_ingestion_id = land_raw_pages(RAW_JSON_AMAZON_PATH)
-        print(f"Landed raw Amazon batch: {amazon_ingestion_id}")
 
-        
+def run_source(source_key: str, ingestion_id: UUID | None = None):
+    """Land a source's raw file, or process an existing ingestion."""
+    config = SOURCE_CONFIG[source_key]
+
+    if ingestion_id is None:
+        ingestion_id = land_raw_pages(config["raw_path"])
+        print(f"Landed raw {source_key} batch: {ingestion_id}")
     else:
-        print(f"Reading existing raw batch: {amazon_ingestion_id}")
+        print(f"Reading existing {source_key} batch: {ingestion_id}")
 
-    process_ingestion(amazon_ingestion_id, "amazon")
+    process_ingestion(ingestion_id, source_key)
 
-    if google_ingestion_id is None:
-        # Landing a new Google data batch before processing
-        google_ingestion_id = land_raw_pages(RAW_JSON_GOOGLE_PATH)
-        print(f"Landed raw google batch: {google_ingestion_id}")
-    
-    else:
-        print(f"Reading existing Google data batch: {google_ingestion_id}")
 
-    process_ingestion(google_ingestion_id, "google")
-
-    seed_users()
-
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(
         description="Land and process coffee search data."
     )
+
+    parser.add_argument(
+        "--source",
+        choices=["amazon", "google", "both"],
+        default="both",
+        help="Source to process. Defaults to both.",
+    )
+
     parser.add_argument(
         "--ingestion-id",
         type=UUID,
         help=(
-            "Process an existing raw batch instead of landing "
-            "a new raw JSON file."
+            "Process an existing raw batch. Requires --source amazon "
+            "or --source google."
         ),
     )
-    # parser.add_argument(
-    #     "--source",
-    #     type=UUID,
-    #     required=True,
-    #     help="Source whose processed JSON should be loaded."
-    # )
+
     parser.add_argument(
-        "--db-connection",
-                type=str,
-                help=(
-                    "Either the Docker or Localhost database connection string"
-                )
+        "--seed-users",
+        action="store_true",
+        help="Seed users only, without running search ingestion.",
     )
 
     args = parser.parse_args()
+
+    if args.seed_users:
+        if args.ingestion_id is not None or args.source != "both":
+            parser.error(
+                "--seed-users cannot be combined with --source "
+                "or --ingestion-id."
+            )
+
+        seed_users()
+        return
+
+    if args.ingestion_id is not None and args.source == "both":
+        parser.error(
+            "--ingestion-id requires --source amazon or --source google."
+        )
+
+    if args.source == "both":
+        run_source("amazon")
+        run_source("google")
+
+        # Preserves your current default behavior.
+        seed_users()
+    else:
+        run_source(args.source, args.ingestion_id)
+
+
+if __name__ == "__main__":
     main()
