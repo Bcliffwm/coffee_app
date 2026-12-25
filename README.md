@@ -189,4 +189,4 @@ It requires a running database and `DEV_DATABASE_URL`. **The current test's expe
 - This is a development project. Faker-generated user records include simulated sensitive fields; the users endpoint and event payloads expose fields such as card numbers. Keep the stack in a trusted environment and use synthetic data only.
 - Kafka is advertised as `kafka:9092` inside the Compose network and has no host port mapping. Host-based clients require an additional listener configuration.
 - The SQL projection script includes a backfill insert without conflict handling. Reapplying it to a populated database may fail; review it and back up data before rerunning it.
-- `src/web_app/default.conf` exists, but the current Compose stack does not start an Nginx service. The repository's `requirements.txt` is present, while the Docker build uses `pyproject.toml` and `uv.lock`.
+- `src/web_app/default.conf` exists, but the current Compose stack does not start an Nginx service.
