@@ -20,14 +20,6 @@ app = Application(
     loglevel="DEBUG",
 )
 
-# def publish_event(event: dict):
-#     with app.get_producer() as producer:
-#         producer.produce(
-#             topic=os.getenv("KAFKA_TOPIC", "coffee-orders"),
-#             key="amazon_coffee_orders",
-#             value= json.dumps(event)
-#         )
-
 def run_producer():
     user_data = process_user_data()
     coffee_data = process_products_data()

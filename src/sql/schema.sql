@@ -1,16 +1,16 @@
+DROP TABLE IF EXISTS orders;
+DROP TABLE IF EXISTS order_events;
 DROP TABLE IF EXISTS amazon_search_results;
 DROP TABLE IF EXISTS google_search_results;
 DROP TABLE IF EXISTS google_products;
 DROP TABLE IF EXISTS amazon_products;
-DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS search_results;
-DROP TABLE IF EXISTS search_metadata;
 DROP TABLE IF EXISTS processed_ingestions;
 DROP TABLE IF EXISTS raw_search_pages;
 DROP TABLE IF EXISTS users;
 
 DROP INDEX IF EXISTS idx_order_events_order_time;
-DROP TABLE IF EXISTS order_events;
+DROP TABLE IF EXISTS search_metadata;
 
 -- 1. Staging / Raw Dump Table (matches merged_df)
 CREATE TABLE IF NOT EXISTS raw_search_pages (
@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS google_products (
     product_id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     rating NUMERIC(3, 2),
-    reviews INTEGER
+    reviews INTEGER,
+    current_price NUMERIC(10, 2)
 );
 -- 4. Bridge Table: Where & how each product appeared in a search
 CREATE TABLE IF NOT EXISTS amazon_search_results (
@@ -143,17 +144,12 @@ CREATE TABLE orders (
     user_id INTEGER
         REFERENCES users (user_id),
 
-    status TEXT,
-    event_id TEXT,
-    event_type TEXT,
     quantity INTEGER,
     current_price NUMERIC(10, 2),
     total_price NUMERIC(10, 2),
     discounted_price NUMERIC(10, 2),
-    membership_discount_rate NUMERIC(5, 4),
-    subscription_tier VARCHAR(16),
     order_time_created TIMESTAMP,
-    event_time_change TIMESTAMP,
+    status TEXT,
 
     -- An order must point to exactly one product catalog.
     CONSTRAINT chk_orders_one_product
